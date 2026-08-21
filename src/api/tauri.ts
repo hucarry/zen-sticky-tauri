@@ -1,6 +1,6 @@
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
-import type { AppState, InitPayload, Preset, DayCell, DockInfo, DockSide, DockState } from '../types';
+import type { AppState, InitPayload, Preset, DayCell, DockInfo, DockSide, DockState, TimelineGroup } from '../types';
 
 const invoke = async <T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
   try {
@@ -52,6 +52,7 @@ export const api = {
   addTimelineItem: (catId: string, text: string, due: string | null) =>
     invoke<AppState>('add_timeline_item', { catId, text, due }),
   getTimelinePresets: () => invoke<Preset[]>('get_timeline_presets'),
+  getTimelineGroups: () => invoke<TimelineGroup[]>('get_timeline_groups'),
   getPickerPresets: () => invoke<Preset[]>('get_picker_presets'),
   getMonthGrid: (year: number, month: number) => invoke<DayCell[]>('get_month_grid', { year, month }),
   exportBackup: () => invoke<string>('export_backup'),

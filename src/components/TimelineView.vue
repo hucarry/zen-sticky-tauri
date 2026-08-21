@@ -40,54 +40,66 @@
       </div>
     </div>
 
-    <!-- 时间轴分桶 -->
+    <!-- 时间轴分桶：分组与文案均由后端算好，前端只渲染 -->
     <div class="timeline-buckets-area">
-      <div v-for="b in filteredBuckets" :key="b.id" class="bucket-section">
-        <div v-if="b.items.length > 0" class="bucket-title-sticky">
-          <span>{{ b.title }}</span>
-          <span class="bucket-count-badge">{{ b.items.length }}</span>
+      <div v-for="group in groups" :key="group.id" class="bucket-section">
+        <div class="bucket-title-sticky">
+          <span>{{ group.title }}</span>
+          <span class="bucket-count-badge">{{ group.rows.length }}</span>
         </div>
 
         <div class="bucket-items-list">
           <div
-            v-for="item in b.items"
-            :key="item.id"
+            v-for="row in group.rows"
+            :key="row.id"
             class="timeline-node-row"
-            :class="{ completed: item.completed }"
+            :class="{ completed: row.completed }"
           >
             <!-- 时间节点圆圈 -->
             <div
               class="timeline-node-dot"
-              :class="{ 'is-done': item.completed }"
-              @click="$emit('toggle-todo', item.id)"
+              :class="{ 'is-done': row.completed }"
+              role="checkbox"
+              :aria-checked="row.completed"
+              tabindex="0"
+              :aria-label="`标记「${row.text}」为${row.completed ? '未完成' : '已完成'}`"
+              @click="$emit('toggle-todo', row.id)"
+              @keydown.enter.prevent="$emit('toggle-todo', row.id)"
+              @keydown.space.prevent="$emit('toggle-todo', row.id)"
             >
-              <Check v-if="item.completed" :size="7" stroke-width="3" />
+              <Check v-if="row.completed" :size="7" stroke-width="3" aria-hidden="true" />
             </div>
 
             <!-- 内容与时间 -->
             <div class="timeline-node-body">
-              <div class="timeline-item-title">{{ item.text }}</div>
+              <div class="timeline-item-title">{{ row.text }}</div>
               <div class="timeline-meta-line">
-                <span v-if="item.categoryName" class="cat-tag">{{ item.categoryName }}</span>
-                <span class="due-tag" @click="$emit('open-time-picker', item.id, item.due_at)">
-                  {{ formatDue(item.due_at) }}
-                </span>
+                <span v-if="row.cat_name" class="cat-tag">{{ row.cat_name }}</span>
+                <button
+                  class="due-tag"
+                  :class="{ 'is-overdue': row.is_overdue }"
+                  @click="$emit('open-time-picker', row.id, row.due_at)"
+                >
+                  {{ row.due_label }}
+                </button>
               </div>
             </div>
           </div>
         </div>
       </div>
+
+      <p v-if="groups.length === 0" class="timeline-empty">当前筛选下没有日程</p>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref } from 'vue';
 import { Plus, Check } from 'lucide-vue-next';
-import type { Category, Preset } from '../types';
+import type { Preset, TimelineGroup } from '../types';
 
-const props = defineProps<{
-  categories: Category[];
+defineProps<{
+  groups: TimelineGroup[];
   currentPeriod: string;
   presets: Preset[];
 }>();
@@ -124,74 +136,6 @@ function submitAdd() {
     isAdding.value = false;
   }
 }
-
-interface TimelineItem {
-  id: string;
-  text: string;
-  due_at: string | null;
-  completed: boolean;
-  categoryName: string;
-}
-
-const allItems = computed(() => {
-  const list: TimelineItem[] = [];
-  props.categories
-    .filter(c => c.cat_type === 'todo')
-    .forEach(c => {
-      (c.todo_items || []).forEach(i => {
-        list.push({ ...i, categoryName: c.name });
-      });
-    });
-  return list;
-});
-
-const filteredBuckets = computed(() => {
-  const now = new Date();
-  const overdue: TimelineItem[] = [];
-  const today: TimelineItem[] = [];
-  const tomorrow: TimelineItem[] = [];
-  const thisWeek: TimelineItem[] = [];
-  const someday: TimelineItem[] = [];
-
-  allItems.value.forEach(item => {
-    if (!item.due_at) {
-      if (props.currentPeriod === 'all' || props.currentPeriod === 'someday') {
-        someday.push(item);
-      }
-    } else {
-      const d = new Date(item.due_at);
-      if (d < now && !item.completed) {
-        overdue.push(item);
-      } else if (d.toDateString() === now.toDateString()) {
-        today.push(item);
-      } else {
-        const diffDays = Math.ceil((d.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
-        if (diffDays <= 1) {
-          tomorrow.push(item);
-        } else if (diffDays <= 7) {
-          thisWeek.push(item);
-        } else {
-          today.push(item);
-        }
-      }
-    }
-  });
-
-  return [
-    { id: 'overdue', title: '⚠️ 已逾期', items: overdue },
-    { id: 'today', title: '📌 今日日程', items: today },
-    { id: 'tomorrow', title: '📅 明日安排', items: tomorrow },
-    { id: 'thisWeek', title: '🗓️ 本周后续', items: thisWeek },
-    { id: 'someday', title: '⏳ 待定计划', items: someday },
-  ];
-});
-
-function formatDue(due: string | null): string {
-  if (!due) return '待定';
-  const d = new Date(due);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
 </script>
 
 <style scoped>
@@ -202,6 +146,13 @@ function formatDue(due: string | null): string {
   overflow-y: auto;
   padding: 8px 10px;
   gap: 8px;
+}
+
+.timeline-empty {
+  padding: 24px 8px;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--text-muted);
 }
 
 .period-pills-bar {
@@ -381,7 +332,17 @@ function formatDue(due: string | null): string {
 }
 
 .due-tag {
+  /* 改成 <button> 后要清掉浏览器默认外观，否则会带边框与灰底 */
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
   color: #2563eb;
   cursor: pointer;
+}
+
+.due-tag.is-overdue {
+  color: var(--accent-rose);
+  font-weight: 600;
 }
 </style>

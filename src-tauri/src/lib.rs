@@ -53,6 +53,7 @@ pub fn run() {
             commands::set_timeline_scope,
             commands::set_timeline_period,
             commands::add_timeline_item,
+            commands::get_timeline_groups,
             commands::get_timeline_presets,
             commands::get_picker_presets,
             commands::get_month_grid,

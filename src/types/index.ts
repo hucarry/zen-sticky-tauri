@@ -84,6 +84,24 @@ export interface DayCell {
   is_weekend: boolean;
 }
 
+/** 时间轴的一行。分桶与文案全部由后端 datetime::classify / format_smart 算好。 */
+export interface TimelineRow {
+  id: string;
+  cat_id: string;
+  cat_name: string;
+  text: string;
+  due_at: string | null;
+  due_label: string;
+  completed: boolean;
+  is_overdue: boolean;
+}
+
+export interface TimelineGroup {
+  id: string;
+  title: string;
+  rows: TimelineRow[];
+}
+
 export type DockSide = 'none' | 'right' | 'left';
 export type DockState = 'expanded' | 'collapsed';
 

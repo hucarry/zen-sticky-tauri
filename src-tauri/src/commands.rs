@@ -311,7 +311,93 @@ pub fn unlock_secret(pin: String, app_state: State<'_, AppStateWrapper>) -> Resu
     }
 }
 
-/// 判定一次「设置 / 修改 PIN」的请求是否被允许。
+/// 时间轴的一行。文案与分桶全部由后端算好，前端只负责渲染。
+#[derive(Debug, Serialize)]
+pub struct TimelineRow {
+    pub id: String,
+    pub cat_id: String,
+    pub cat_name: String,
+    pub text: String,
+    pub due_at: Option<String>,
+    pub due_label: String,
+    pub completed: bool,
+    pub is_overdue: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TimelineGroup {
+    pub id: String,
+    pub title: String,
+    pub rows: Vec<TimelineRow>,
+}
+
+/// 把 (桶, 行) 序列按首次出现顺序归组。
+///
+/// 不能只和上一组比较：timeline_entries 的排序把 completed 放在最前一位，已完成
+/// 条目会排在全部未完成条目之后，同一个桶因此可能出现两段。桶最多 8 个，线性
+/// 查找足够。抽成自由函数是为了能在没有 State 的情况下测试。
+fn assemble_groups(
+    items: Vec<(datetime::Bucket, TimelineRow)>,
+    now: chrono::NaiveDateTime,
+) -> Vec<TimelineGroup> {
+    let mut groups: Vec<TimelineGroup> = Vec::new();
+    for (bucket, row) in items {
+        let key = bucket.key();
+        match groups.iter_mut().find(|g| g.id == key) {
+            Some(group) => group.rows.push(row),
+            None => groups.push(TimelineGroup {
+                id: key.to_string(),
+                title: bucket.label(now),
+                rows: vec![row],
+            }),
+        }
+    }
+    groups
+}
+
+/// 时间轴分组。
+///
+/// 前端此前手写了一套五桶逻辑，把 7 天以后的条目全塞进「今日日程」，而且三个
+/// 周期药丸对有截止时间的条目完全不生效。后端的 classify + Period::matches 早已
+/// 正确实现且有测试，只是从未暴露成命令。这里把它接出来，前端不再自行分桶。
+#[tauri::command]
+pub fn get_timeline_groups(app_state: State<'_, AppStateWrapper>) -> Vec<TimelineGroup> {
+    let guard = app_state.state.lock().unwrap();
+    let now = Local::now().naive_local();
+
+    let (scope, period) = match guard.categories.get(guard.active_index) {
+        Some(cat) => (
+            cat.timeline_scope.clone(),
+            datetime::Period::from_key(&cat.timeline_period),
+        ),
+        None => ("all".to_string(), datetime::Period::All),
+    };
+
+    let items = actions::timeline_entries(&guard, now, &scope, period)
+        .into_iter()
+        .map(|entry| {
+            let cat = &guard.categories[entry.cat];
+            let item = &cat.todo_items[entry.item];
+            let row = TimelineRow {
+                id: item.id.clone(),
+                cat_id: cat.id.clone(),
+                cat_name: cat.name.clone(),
+                text: item.text.clone(),
+                due_at: item.due_at.map(datetime::to_iso),
+                due_label: item
+                    .due_at
+                    .map(|d| datetime::format_smart(d, now))
+                    .unwrap_or_else(|| "未设时间".to_string()),
+                completed: item.completed,
+                is_overdue: !item.completed && item.due_at.is_some_and(|d| d < now),
+            };
+            (entry.bucket, row)
+        })
+        .collect();
+
+    assemble_groups(items, now)
+}
+
 ///
 /// 抽成自由函数是为了可测 —— Tauri 命令需要 `State<AppStateWrapper>`，在单元测试里
 /// 构造不出来，这也正是 `commands.rs` 长期零覆盖的原因。安全判定不该躺在测不到的地方。
@@ -668,6 +754,76 @@ mod tests {
         let existing = sealed("原始PIN123");
         let err = authorize_pin_change(Some(&existing), None, None, "1").unwrap_err();
         assert!(err.contains("至少"), "实际是：{err}");
+    }
+
+    fn at(y: i32, m: u32, d: u32) -> chrono::NaiveDateTime {
+        chrono::NaiveDate::from_ymd_opt(y, m, d)
+            .unwrap()
+            .and_hms_opt(9, 0, 0)
+            .unwrap()
+    }
+
+    fn row(id: &str, completed: bool) -> TimelineRow {
+        TimelineRow {
+            id: id.to_string(),
+            cat_id: "cat".to_string(),
+            cat_name: "工作".to_string(),
+            text: id.to_string(),
+            due_at: None,
+            due_label: "未设时间".to_string(),
+            completed,
+            is_overdue: false,
+        }
+    }
+
+    #[test]
+    fn one_bucket_yields_one_group_even_when_it_appears_in_two_runs() {
+        // timeline_entries 的排序把 completed 放在最前一位，所以「未完成的今天」
+        // 和「已完成的今天」之间会夹着别的桶。只跟上一组比较会产出两个 id 相同
+        // 的分组，前端 v-for 的 key 就重复了。
+        use datetime::Bucket;
+        let groups = assemble_groups(
+            vec![
+                (Bucket::Today, row("未完成甲", false)),
+                (Bucket::Tomorrow, row("未完成乙", false)),
+                (Bucket::Today, row("已完成丙", true)),
+            ],
+            at(2026, 8, 22),
+        );
+
+        assert_eq!(groups.len(), 2, "同一个桶必须合成一组");
+        assert_eq!(groups[0].id, "today");
+        assert_eq!(groups[0].rows.len(), 2);
+        assert_eq!(groups[1].id, "tomorrow");
+    }
+
+    #[test]
+    fn groups_keep_the_order_they_first_appear_in() {
+        use datetime::Bucket;
+        let groups = assemble_groups(
+            vec![
+                (Bucket::Overdue, row("甲", false)),
+                (Bucket::Later, row("乙", false)),
+                (Bucket::Today, row("丙", false)),
+            ],
+            at(2026, 8, 22),
+        );
+
+        let ids: Vec<&str> = groups.iter().map(|g| g.id.as_str()).collect();
+        assert_eq!(ids, vec!["overdue", "later", "today"]);
+    }
+
+    #[test]
+    fn an_empty_timeline_yields_no_groups() {
+        // 前端据此显示「当前筛选下没有日程」，而不是渲染五个空标题。
+        assert!(assemble_groups(vec![], at(2026, 8, 22)).is_empty());
+    }
+
+    #[test]
+    fn group_titles_come_from_the_backend_bucket_labels() {
+        use datetime::Bucket;
+        let groups = assemble_groups(vec![(Bucket::Today, row("甲", false))], at(2026, 8, 22));
+        assert_eq!(groups[0].title, "今日待办 (8月22日)");
     }
 }
 

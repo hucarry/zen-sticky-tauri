@@ -175,6 +175,20 @@ pub enum Bucket {
 }
 
 impl Bucket {
+    /// 稳定的分组标识，供前端做 v-for key 与样式钩子。
+    pub fn key(self) -> &'static str {
+        match self {
+            Bucket::Overdue => "overdue",
+            Bucket::Today => "today",
+            Bucket::Tomorrow => "tomorrow",
+            Bucket::DayAfter => "day_after",
+            Bucket::ThisWeek => "this_week",
+            Bucket::ThisMonth => "this_month",
+            Bucket::Later => "later",
+            Bucket::Someday => "someday",
+        }
+    }
+
     pub fn order(self) -> i32 {
         match self {
             Bucket::Overdue => 0,

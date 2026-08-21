@@ -67,7 +67,7 @@
         <!-- 日程时间轴 -->
         <TimelineView
           v-else-if="currentCategory?.cat_type === 'timeline'"
-          :categories="state.categories"
+          :groups="timelineGroups"
           :current-period="currentCategory.timeline_period || 'all'"
           :presets="timelinePresets"
           @update-period="handleUpdateTimelinePeriod"
@@ -177,7 +177,7 @@ import SecretView from './components/SecretView.vue';
 import TimePickerModal from './components/TimePickerModal.vue';
 import ToastContainer, { type ToastItem } from './components/ToastContainer.vue';
 import { api } from './api/tauri';
-import type { AppState, PaletteDef, Preset, DockSide, DockState } from './types';
+import type { AppState, PaletteDef, Preset, DockSide, DockState, TimelineGroup } from './types';
 
 // State
 const state = ref<AppState>({
@@ -188,6 +188,7 @@ const state = ref<AppState>({
 });
 const palettes = ref<PaletteDef[]>([]);
 const timelinePresets = ref<Preset[]>([]);
+const timelineGroups = ref<TimelineGroup[]>([]);
 
 // Edge Auto-Hide / Docking State
 const isAutoHideEnabled = ref(localStorage.getItem('zen_auto_hide_enabled') !== 'false');
@@ -246,6 +247,20 @@ function syncPaletteVars(p: PaletteDef) {
 }
 
 watch(activePalette, syncPaletteVars, { immediate: true });
+
+// 时间轴的分桶与筛选由后端负责（datetime::classify + Period::matches，已有 16 个
+// 测试）。前端曾自己写过一套，把 7 天以后的条目塞进「今日日程」，而且三个周期
+// 药丸对有截止时间的条目完全不生效。这里只在时间轴处于活动状态时重新取数。
+async function refreshTimelineGroups() {
+  if (currentCategory.value?.cat_type !== 'timeline') return;
+  try {
+    timelineGroups.value = (await api.getTimelineGroups()) || [];
+  } catch (err) {
+    console.error('Timeline refresh failed:', err);
+  }
+}
+
+watch([state, currentCategory], refreshTimelineGroups, { deep: true, immediate: true });
 
 const footerStats = computed(() => {
   const cat = currentCategory.value;
