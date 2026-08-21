@@ -609,9 +609,7 @@ onUnmounted(() => {
 }
 
 #main-container.dock-left.is-collapsed #sticky-note {
-  opacity: 0;
-  pointer-events: none;
-  transform: translateX(-15px);
+  display: none;
 }
 
 #sticky-note {
