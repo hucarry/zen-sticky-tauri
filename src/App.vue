@@ -600,6 +600,20 @@ onUnmounted(() => {
   position: relative;
 }
 
+#main-container.dock-left {
+  padding-left: 0;
+}
+
+#main-container.dock-right {
+  padding-right: 0;
+}
+
+#main-container.dock-left.is-collapsed #sticky-note {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-15px);
+}
+
 #sticky-note {
   flex: 1;
   height: 100%;
@@ -611,7 +625,7 @@ onUnmounted(() => {
   overflow: hidden;
   position: relative;
   z-index: 10;
-  transition: background-color 0.2s ease, border-color 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
 }
 
 .zen-content-area {

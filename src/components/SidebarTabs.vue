@@ -227,4 +227,45 @@ function getCount(cat: Category): number {
   border-style: solid;
   opacity: 1;
 }
+
+/* ==========================================================================
+   左侧泊靠镜像对称样式 (Dock Left Symmetrical Styles)
+   平直边贴紧屏幕左边界，圆角优雅朝向屏幕内部右侧
+   ========================================================================== */
+:global(#main-container.dock-left) .sidebar-tabs-container {
+  align-items: flex-start;
+  margin-left: 0;
+  margin-right: -4px;
+}
+
+:global(#main-container.dock-left) .sidebar-tabs-scroll {
+  align-items: flex-start;
+  padding: 2px 2px 2px 0;
+}
+
+:global(#main-container.dock-left) .zen-tab {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-top-right-radius: 8px;
+  border-bottom-right-radius: 8px;
+  box-shadow: 2px 1px 4px rgba(0, 0, 0, 0.1);
+}
+
+:global(#main-container.dock-left) .zen-tab.zen-tab-active {
+  box-shadow: 3px 3px 8px rgba(0, 0, 0, 0.16);
+}
+
+:global(#main-container.dock-left) .zen-tab-add {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-top-right-radius: 8px;
+  border-bottom-right-radius: 8px;
+  border-left: none;
+  border-right: 1px dashed rgba(148, 163, 184, 0.7);
+}
+
+:global(#main-container.dock-left) .zen-tab-add:hover {
+  border-left: none !important;
+  border-right: 1px solid #64748b !important;
+}
 </style>
