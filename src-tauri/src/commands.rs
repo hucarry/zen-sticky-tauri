@@ -6,7 +6,7 @@ use crate::storage;
 use chrono::Local;
 use serde::Serialize;
 use std::sync::Mutex;
-use tauri::{AppHandle, Manager, State};
+use tauri::{State, WebviewWindow};
 
 pub struct AppStateWrapper {
     pub state: Mutex<AppState>,
@@ -96,15 +96,13 @@ pub fn set_theme(theme_index: usize, app_state: State<'_, AppStateWrapper>) -> A
 }
 
 #[tauri::command]
-pub fn toggle_pin(app_handle: AppHandle, app_state: State<'_, AppStateWrapper>) -> bool {
+pub fn toggle_pin(window: WebviewWindow, app_state: State<'_, AppStateWrapper>) -> bool {
     let mut guard = app_state.state.lock().unwrap();
     guard.is_pinned = !guard.is_pinned;
     let is_pinned = guard.is_pinned;
     let _ = storage::save_app_state(&guard);
 
-    if let Some(window) = app_handle.get_webview_window("main") {
-        let _ = window.set_always_on_top(is_pinned);
-    }
+    let _ = window.set_always_on_top(is_pinned);
     is_pinned
 }
 
@@ -429,22 +427,16 @@ pub fn undo(app_state: State<'_, AppStateWrapper>) -> Result<AppState, String> {
 }
 
 #[tauri::command]
-pub fn close_window(app_handle: AppHandle) {
-    if let Some(window) = app_handle.get_webview_window("main") {
-        let _ = window.close();
-    }
+pub fn close_window(window: WebviewWindow) {
+    let _ = window.close();
 }
 
 #[tauri::command]
-pub fn minimize_window(app_handle: AppHandle) {
-    if let Some(window) = app_handle.get_webview_window("main") {
-        let _ = window.minimize();
-    }
+pub fn minimize_window(window: WebviewWindow) {
+    let _ = window.minimize();
 }
 
 #[tauri::command]
-pub fn start_dragging(app_handle: AppHandle) {
-    if let Some(window) = app_handle.get_webview_window("main") {
-        let _ = window.start_dragging();
-    }
+pub fn start_dragging(window: WebviewWindow) {
+    let _ = window.start_dragging();
 }

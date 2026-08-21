@@ -1,21 +1,18 @@
+import { invoke as tauriInvoke } from '@tauri-apps/api/core';
+import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import type { AppState, InitPayload, Preset, DayCell } from '../types';
 
-declare global {
-  interface Window {
-    __TAURI__?: {
-      core: {
-        invoke: <T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
-      };
-    };
-  }
-}
-
 const invoke = async <T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
-  if (window.__TAURI__?.core?.invoke) {
-    return window.__TAURI__.core.invoke<T>(cmd, args);
+  try {
+    return await tauriInvoke<T>(cmd, args);
+  } catch (err) {
+    if (typeof window !== 'undefined' && !('__TAURI_INTERNALS__' in window)) {
+      console.warn(`[Mock Invoke] ${cmd}`, args);
+      return null as unknown as T;
+    }
+    console.error(`[IPC Error] ${cmd}:`, err);
+    throw err;
   }
-  console.warn(`[Mock Invoke] ${cmd}`, args);
-  return null as unknown as T;
 };
 
 export const api = {
@@ -59,7 +56,34 @@ export const api = {
   exportBackup: () => invoke<string>('export_backup'),
   importBackup: (content: string) => invoke<AppState>('import_backup', { content }),
   undo: () => invoke<AppState>('undo'),
-  closeWindow: () => invoke<void>('close_window'),
-  minimizeWindow: () => invoke<void>('minimize_window'),
-  startDragging: () => invoke<void>('start_dragging'),
+  closeWindow: async () => {
+    try {
+      const win = getCurrentWebviewWindow();
+      if (win) {
+        await win.close();
+        return;
+      }
+    } catch {}
+    return invoke<void>('close_window');
+  },
+  minimizeWindow: async () => {
+    try {
+      const win = getCurrentWebviewWindow();
+      if (win) {
+        await win.minimize();
+        return;
+      }
+    } catch {}
+    return invoke<void>('minimize_window');
+  },
+  startDragging: async () => {
+    try {
+      const win = getCurrentWebviewWindow();
+      if (win) {
+        await win.startDragging();
+        return;
+      }
+    } catch {}
+    return invoke<void>('start_dragging');
+  },
 };
