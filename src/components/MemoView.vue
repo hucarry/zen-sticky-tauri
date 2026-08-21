@@ -47,7 +47,9 @@
         v-model="localText"
         class="memo-textarea"
         placeholder="写下你的想法、备忘或 Markdown 笔记..."
+        aria-label="备忘正文"
         @input="handleInput"
+        @blur="handleBlur"
       ></textarea>
 
       <div
@@ -60,7 +62,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, onUnmounted } from 'vue';
 import {
   Bold,
   Italic,
@@ -74,6 +76,7 @@ import {
   Edit3,
 } from 'lucide-vue-next';
 import { renderMemoText } from '../lib/markup';
+import { debounce } from '../lib/debounce';
 
 const props = defineProps<{
   memoText: string;
@@ -97,8 +100,23 @@ watch(
 );
 
 function handleInput() {
-  emit('update-memo', localText.value);
+  pushMemo(localText.value);
 }
+
+/**
+ * 此前每次击键都 emit 一次，App 随即调 update_memo，后端把整棵状态树序列化并
+ * 全量落盘、还顺带 copy 一次备份 —— 一次击键一次全盘写。
+ * flush 在失焦与卸载时调用，否则最后一段输入会随定时器一起消失。
+ */
+const pushMemo = debounce((text: string) => emit('update-memo', text), 400);
+
+function handleBlur() {
+  pushMemo.flush();
+}
+
+onUnmounted(() => {
+  pushMemo.flush();
+});
 
 function applyFormat(format: string) {
   const el = textareaRef.value;
@@ -109,10 +127,12 @@ function applyFormat(format: string) {
   const val = el.value;
   const sel = val.substring(start, end);
 
+  // 必须全部使用标记语法。正文现在会先转义再渲染（v-html 的注入防护），
+  // 直接插入 <u></u> 只会显示成字面的 &lt;u&gt;。
   const tags: Record<string, [string, string]> = {
     bold: ['**', '**'],
     italic: ['*', '*'],
-    underline: ['<u>', '</u>'],
+    underline: ['++', '++'],
     strike: ['~~', '~~'],
     heading: ['## ', ''],
     list: ['- ', ''],
@@ -122,12 +142,14 @@ function applyFormat(format: string) {
 
   const [open, close] = tags[format] || ['', ''];
   localText.value = val.substring(0, start) + open + sel + close + val.substring(end);
-  emit('update-memo', localText.value);
+  // 工具栏是一次明确的编辑动作，不必等防抖窗口
+  pushMemo(localText.value);
+  pushMemo.flush();
 
-  setTimeout(() => {
+  requestAnimationFrame(() => {
     el.focus();
     el.setSelectionRange(start + open.length, end + open.length);
-  }, 0);
+  });
 }
 
 const renderedHtml = computed(() => renderMemoText(localText.value));

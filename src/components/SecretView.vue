@@ -83,15 +83,18 @@
         v-model="plainText"
         class="secret-textarea"
         placeholder="在这里输入受端到端加密保护的私密内容..."
+        aria-label="私密正文"
         @input="handleTextInput"
+        @blur="handleTextBlur"
       ></textarea>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { ref, watch, onUnmounted } from 'vue';
 import { Lock, Unlock, KeyRound, ShieldCheck } from 'lucide-vue-next';
+import { debounce } from '../lib/debounce';
 
 /// 与后端 crypto::MIN_PIN_LEN 保持一致；后端仍会独立校验，这里只是即时反馈。
 const MIN_PIN_LEN = 6;
@@ -147,6 +150,26 @@ function handleUnlock() {
   }
 }
 
+/**
+ * 每次 emit 都会让后端跑一整轮 Argon2id（m=19MiB）重新封装并落盘，而且全程
+ * 持着全局 mutex。此前是 @input 逐字符触发 —— 每敲一个键 19MB 分配加数十毫秒
+ * KDF，输入私密内容会明显卡顿。这里的等待时间比普通备忘更长一些。
+ * flush 在失焦与卸载时调用，否则最后一段输入不会被加密保存。
+ */
+const pushSecretText = debounce((text: string) => emit('update-secret-text', text), 600);
+
+function handleTextInput() {
+  pushSecretText(plainText.value);
+}
+
+function handleTextBlur() {
+  pushSecretText.flush();
+}
+
+onUnmounted(() => {
+  pushSecretText.flush();
+});
+
 function handleSetup() {
   const candidate = newPin.value.trim();
   if (candidate.length < MIN_PIN_LEN) {
@@ -159,10 +182,6 @@ function handleSetup() {
   }
   setupError.value = '';
   emit('setup-pin', candidate);
-}
-
-function handleTextInput() {
-  emit('update-secret-text', plainText.value);
 }
 </script>
 
