@@ -241,7 +241,10 @@ function syncPaletteVars(p: PaletteDef) {
 
   // 卡片与悬停底色是叠在 bg 之上的半透明层，明暗两种主题要用相反的方向：
   // 浅色主题压暗，深色主题提亮。
-  root.setProperty('--bg-card', p.is_dark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.85)');
+  root.setProperty(
+    '--bg-card',
+    p.is_dark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.85)'
+  );
   root.setProperty('--bg-hover', p.is_dark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(0, 0, 0, 0.05)');
   root.setProperty('--text-muted', p.is_dark ? 'rgba(255, 255, 255, 0.62)' : '#64748b');
   root.setProperty('--text-light', p.is_dark ? 'rgba(255, 255, 255, 0.40)' : '#94a3b8');
@@ -513,7 +516,7 @@ function handleImportFile(e: Event) {
   if (!file) return;
 
   const reader = new FileReader();
-  reader.onload = async (evt) => {
+  reader.onload = async evt => {
     try {
       state.value = await api.importBackup(String(evt.target?.result));
       showToast('备份数据已成功恢复！');
@@ -738,7 +741,11 @@ onUnmounted(() => {
   overflow: hidden;
   position: relative;
   z-index: 10;
-  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.2s ease;
 }
 
 .zen-content-area {

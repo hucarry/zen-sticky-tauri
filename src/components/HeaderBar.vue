@@ -1,9 +1,5 @@
 <template>
-  <header
-    class="note-header"
-    data-tauri-drag-region
-    @mousedown="handleMouseDown"
-  >
+  <header class="note-header" data-tauri-drag-region @mousedown="handleMouseDown">
     <div class="header-left" data-tauri-drag-region>
       <span class="note-title" data-tauri-drag-region>{{ title }}</span>
       <span
@@ -41,11 +37,7 @@
       </button>
 
       <!-- 切换主题 -->
-      <button
-        class="header-action-btn"
-        title="切换主题"
-        @click="$emit('next-theme')"
-      >
+      <button class="header-action-btn" title="切换主题" @click="$emit('next-theme')">
         <Contrast :size="11" />
       </button>
 
@@ -60,20 +52,12 @@
       </button>
 
       <!-- 最小化 -->
-      <button
-        class="header-action-btn"
-        title="最小化"
-        @click="$emit('minimize')"
-      >
+      <button class="header-action-btn" title="最小化" @click="$emit('minimize')">
         <Minus :size="11" />
       </button>
 
       <!-- 关闭 -->
-      <button
-        class="header-action-btn btn-danger"
-        title="关闭"
-        @click="$emit('close')"
-      >
+      <button class="header-action-btn btn-danger" title="关闭" @click="$emit('close')">
         <X :size="11" />
       </button>
     </div>
@@ -102,7 +86,10 @@ defineEmits<{
 }>();
 
 function handleMouseDown(e: MouseEvent) {
-  if (e.buttons === 1 && !(e.target as HTMLElement).closest('button, input, select, textarea, [contenteditable]')) {
+  if (
+    e.buttons === 1 &&
+    !(e.target as HTMLElement).closest('button, input, select, textarea, [contenteditable]')
+  ) {
     api.startDragging();
   }
 }

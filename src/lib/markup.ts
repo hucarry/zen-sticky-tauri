@@ -11,10 +11,7 @@
 
 /** 转义顺序很关键：& 必须最先替换，否则会二次转义后续生成的实体。 */
 export function escapeHtml(raw: string): string {
-  return raw
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+  return raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 /**
@@ -37,7 +34,10 @@ const INLINE_RULES: ReadonlyArray<readonly [RegExp, string]> = [
  * 生成的标签不含 `*` `~` `+` 反引号，所以后续规则不会误伤前面的产物。
  */
 function renderInline(escaped: string): string {
-  return INLINE_RULES.reduce((acc, [pattern, replacement]) => acc.replace(pattern, replacement), escaped);
+  return INLINE_RULES.reduce(
+    (acc, [pattern, replacement]) => acc.replace(pattern, replacement),
+    escaped
+  );
 }
 
 /** 待办条目：只有行内标记，没有块级结构。 */
@@ -59,12 +59,18 @@ function renderLine(line: string): RenderedLine {
   const heading = /^(#{1,3})\s+(.*)$/.exec(line);
   if (heading) {
     const level = heading[1].length;
-    return { html: `<h${level}>${renderInline(escapeHtml(heading[2]))}</h${level}>`, isBlock: true };
+    return {
+      html: `<h${level}>${renderInline(escapeHtml(heading[2]))}</h${level}>`,
+      isBlock: true,
+    };
   }
 
   const quote = /^>\s?(.*)$/.exec(line);
   if (quote) {
-    return { html: `<blockquote>${renderInline(escapeHtml(quote[1]))}</blockquote>`, isBlock: true };
+    return {
+      html: `<blockquote>${renderInline(escapeHtml(quote[1]))}</blockquote>`,
+      isBlock: true,
+    };
   }
 
   return { html: renderInline(escapeHtml(line)), isBlock: false };

@@ -34,12 +34,20 @@
           <!-- 待办文字与标签区域 -->
           <div class="todo-body-col">
             <!-- 标题文字 -->
+            <!--
+              renderTodoText 来自 lib/markup.ts：先转义 & < > 再套用行内标记，
+              注入载荷有测试覆盖（src/lib/__tests__/markup.test.ts）。
+              这里用 disable/enable 成对包裹而非 disable-next-line —— 元素跨多行时，
+              规则报的是 v-html 属性所在的行，不是开标签那一行。
+            -->
+            <!-- eslint-disable vue/no-v-html -->
             <div
               class="todo-text-content"
               contenteditable="true"
               @blur="handleTextBlur(item.id, $event)"
               v-html="renderTodoText(item.text)"
             ></div>
+            <!-- eslint-enable vue/no-v-html -->
 
             <!-- 底部元信息标签栏 -->
             <div class="todo-meta-row">
@@ -169,17 +177,11 @@
           />
           <span class="completed-label">已完成 ({{ completedItems.length }})</span>
         </div>
-        <button class="btn-clear-completed" @click.stop="$emit('clear-completed')">
-          清空
-        </button>
+        <button class="btn-clear-completed" @click.stop="$emit('clear-completed')">清空</button>
       </div>
 
       <div v-if="!isCompletedCollapsed" class="completed-items-list">
-        <div
-          v-for="item in completedItems"
-          :key="item.id"
-          class="todo-card-row completed"
-        >
+        <div v-for="item in completedItems" :key="item.id" class="todo-card-row completed">
           <div class="todo-main-content">
             <!-- 勾选完成状态 -->
             <div class="circle-check-btn is-checked" @click="$emit('toggle-todo', item.id)">
@@ -187,9 +189,13 @@
             </div>
 
             <div class="todo-body-col">
+              <!-- eslint-disable-next-line vue/no-v-html -->
               <div class="todo-text-content" v-html="renderTodoText(item.text)"></div>
               <div v-if="item.due_at" class="todo-meta-row">
-                <div class="meta-chip completed-due-chip" :class="{ 'is-overdue': isOverdue(item.due_at) }">
+                <div
+                  class="meta-chip completed-due-chip"
+                  :class="{ 'is-overdue': isOverdue(item.due_at) }"
+                >
                   <span v-if="isOverdue(item.due_at)">🔴</span>
                   <span>{{ formatSmartDue(item.due_at) }}</span>
                 </div>

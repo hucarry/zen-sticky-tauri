@@ -2,9 +2,7 @@
   <div class="toast-container">
     <div v-for="toast in toasts" :key="toast.id" class="toast">
       <span>{{ toast.message }}</span>
-      <button v-if="toast.onUndo" class="toast-btn" @click="toast.onUndo">
-        撤销
-      </button>
+      <button v-if="toast.onUndo" class="toast-btn" @click="toast.onUndo">撤销</button>
     </div>
   </div>
 </template>

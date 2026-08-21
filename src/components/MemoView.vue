@@ -52,11 +52,12 @@
         @blur="handleBlur"
       ></textarea>
 
-      <div
-        v-else
-        class="memo-preview"
-        v-html="renderedHtml"
-      ></div>
+      <!--
+        renderedHtml 来自 lib/markup.ts 的 renderMemoText：先转义 & < > 再套用标记，
+        注入载荷有测试覆盖（src/lib/__tests__/markup.test.ts）。
+      -->
+      <!-- eslint-disable-next-line vue/no-v-html -->
+      <div v-else class="memo-preview" v-html="renderedHtml"></div>
     </div>
   </section>
 </template>
@@ -92,7 +93,7 @@ const textareaRef = ref<HTMLTextAreaElement | null>(null);
 
 watch(
   () => props.memoText,
-  (newVal) => {
+  newVal => {
     if (newVal !== localText.value) {
       localText.value = newVal || '';
     }

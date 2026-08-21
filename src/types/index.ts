@@ -123,4 +123,3 @@ export interface DockInfo {
   window_width: number;
   window_height: number;
 }
-

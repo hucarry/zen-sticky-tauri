@@ -140,7 +140,7 @@ onMounted(async () => {
 
 watch(
   () => props.initialDue,
-  (val) => {
+  val => {
     if (val) {
       selectedDateStr.value = val.slice(0, 10);
       const timePart = val.slice(11, 16);

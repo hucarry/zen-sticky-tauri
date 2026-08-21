@@ -121,14 +121,14 @@ const plainText = ref(props.unlockedText || '');
 
 watch(
   () => props.unlockedText,
-  (newVal) => {
+  newVal => {
     plainText.value = newVal || '';
   }
 );
 
 watch(
   () => props.isUnlocked,
-  (val) => {
+  val => {
     if (!val) {
       pin.value = '';
     }

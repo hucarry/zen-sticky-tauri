@@ -25,11 +25,7 @@
       </div>
 
       <!-- Add New Tab Button -->
-      <button
-        class="zen-tab-add"
-        title="新建便签分类"
-        @click.stop="$emit('open-new-menu')"
-      >
+      <button class="zen-tab-add" title="新建便签分类" @click.stop="$emit('open-new-menu')">
         <Plus :size="14" stroke-width="2.5" />
       </button>
     </div>
@@ -133,10 +129,11 @@ function getCount(cat: Category): number {
   border-bottom-left-radius: 8px;
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
-  transition: width 0.2s cubic-bezier(0.34, 1.56, 0.64, 1),
-              box-shadow 0.2s ease,
-              filter 0.18s ease,
-              opacity 0.18s ease;
+  transition:
+    width 0.2s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.2s ease,
+    filter 0.18s ease,
+    opacity 0.18s ease;
   position: relative;
   display: flex;
   flex-direction: row;
