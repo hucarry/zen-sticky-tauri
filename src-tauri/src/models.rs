@@ -157,6 +157,10 @@ pub struct Category {
     pub timeline_period: String,
     #[serde(default)]
     pub secret: Option<SecretBox>,
+    /// 「是否已设 PIN」的派生标记，只在发往前端的快照里填充（见 AppState::for_ipc）。
+    /// 落盘时它没有意义，加载时一律重新计算，所以不参与反序列化。
+    #[serde(default, skip_deserializing)]
+    pub pin_is_set: bool,
     #[serde(skip)]
     pub unlocked_text: Option<String>,
     #[serde(skip)]
@@ -185,6 +189,7 @@ impl Category {
             timeline_scope: scope_all(),
             timeline_period: period_all(),
             secret: None,
+            pin_is_set: false,
             unlocked_text: None,
             session_pin: None,
         }
@@ -291,6 +296,20 @@ impl AppState {
         let mut copy = self.clone();
         for cat in &mut copy.categories {
             cat.lock();
+        }
+        copy
+    }
+
+    /// 发往前端的快照。
+    ///
+    /// 前端只需要知道「有没有设过 PIN」，不需要拿到密文信封本身。把 salt / nonce /
+    /// ciphertext 一起送进 webview 等于白送一份可离线爆破的材料 —— 明文没泄露，
+    /// 但攻击者不必再接触磁盘就能拿到爆破所需的一切。
+    pub fn for_ipc(&self) -> AppState {
+        let mut copy = self.sanitized_for_disk();
+        for cat in &mut copy.categories {
+            cat.pin_is_set = cat.secret.is_some();
+            cat.secret = None;
         }
         copy
     }
@@ -450,6 +469,43 @@ mod tests {
 
         // 脱敏取的是副本，不该影响当前会话
         assert!(state.categories[0].is_unlocked());
+    }
+
+    #[test]
+    fn the_ipc_snapshot_ships_a_flag_instead_of_the_envelope() {
+        // 密文信封（salt + nonce + ciphertext）此前会完整送进 webview。明文没泄露，
+        // 但那等于白送一份可离线爆破的材料 —— 攻击者不必再接触磁盘。
+        let mut cat = Category::new(CategoryType::Secret, "私密", 6);
+        cat.secret = Some(crate::crypto::seal("PIN123456", "机密内容").unwrap());
+        cat.unlocked_text = Some("机密内容".to_string());
+        cat.session_pin = Some("PIN123456".to_string());
+
+        let mut state = AppState::default();
+        state.categories.push(cat);
+
+        let wire = state.for_ipc();
+        assert!(wire.categories[0].secret.is_none(), "信封不该出现在 IPC 载荷里");
+        assert!(wire.categories[0].pin_is_set, "但前端仍需知道已设过 PIN");
+
+        let json = serde_json::to_string(&wire).unwrap();
+        assert!(!json.contains("PIN123456"));
+        assert!(!json.contains("机密内容"));
+        assert!(!json.contains("ciphertext"), "序列化结果里不该有密文字段");
+
+        // 落盘副本必须仍然带着信封，否则数据就没了
+        let disk = state.sanitized_for_disk();
+        assert!(disk.categories[0].secret.is_some());
+    }
+
+    #[test]
+    fn a_category_without_a_pin_reports_the_flag_as_false() {
+        let mut state = AppState::default();
+        state
+            .categories
+            .push(Category::new(CategoryType::Secret, "私密", 6));
+
+        let wire = state.for_ipc();
+        assert!(!wire.categories[0].pin_is_set);
     }
 
     #[test]

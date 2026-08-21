@@ -42,6 +42,12 @@ impl AppStateWrapper {
         let mut stack = self.undo_stack.lock().unwrap();
         stack.pop()
     }
+
+    /// 发往前端的状态快照。所有命令的返回值都必须走这里，别直接 clone() ——
+    /// 那会把密文信封一并送进 webview。见 AppState::for_ipc。
+    fn snapshot(&self) -> AppState {
+        self.state.lock().unwrap().for_ipc()
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -55,7 +61,7 @@ pub struct InitPayload {
 
 #[tauri::command]
 pub fn get_initial_data(app_state: State<'_, AppStateWrapper>) -> InitPayload {
-    let state = app_state.state.lock().unwrap().clone();
+    let state = app_state.snapshot();
     InitPayload {
         state,
         palettes: PALETTES.to_vec(),
@@ -81,7 +87,7 @@ pub fn set_active_category(index: usize, app_state: State<'_, AppStateWrapper>) 
     guard.active_index = index;
     guard.clamp_active();
     let _ = storage::save_app_state(&guard);
-    guard.clone()
+    guard.for_ipc()
 }
 
 #[tauri::command]
@@ -92,7 +98,7 @@ pub fn next_theme(app_state: State<'_, AppStateWrapper>) -> AppState {
             cat.theme_index = (cat.theme_index + 1) % PALETTES.len();
         }
     });
-    app_state.state.lock().unwrap().clone()
+    app_state.snapshot()
 }
 
 #[tauri::command]
@@ -103,7 +109,7 @@ pub fn set_theme(theme_index: usize, app_state: State<'_, AppStateWrapper>) -> A
             cat.theme_index = theme_index % PALETTES.len();
         }
     });
-    app_state.state.lock().unwrap().clone()
+    app_state.snapshot()
 }
 
 #[tauri::command]
@@ -123,7 +129,7 @@ pub fn add_todo(text: String, app_state: State<'_, AppStateWrapper>) -> AppState
     mutate_and_save(&app_state, |state| {
         actions::add_todo(state, &text, now);
     });
-    app_state.state.lock().unwrap().clone()
+    app_state.snapshot()
 }
 
 #[tauri::command]
@@ -131,7 +137,7 @@ pub fn toggle_todo(id: String, app_state: State<'_, AppStateWrapper>) -> AppStat
     mutate_and_save(&app_state, |state| {
         actions::toggle_todo(state, &id);
     });
-    app_state.state.lock().unwrap().clone()
+    app_state.snapshot()
 }
 
 #[tauri::command]
@@ -139,7 +145,7 @@ pub fn delete_todo(id: String, app_state: State<'_, AppStateWrapper>) -> AppStat
     mutate_and_save(&app_state, |state| {
         actions::delete_todo(state, &id);
     });
-    app_state.state.lock().unwrap().clone()
+    app_state.snapshot()
 }
 
 #[tauri::command]
@@ -147,7 +153,7 @@ pub fn update_todo_text(id: String, text: String, app_state: State<'_, AppStateW
     mutate_and_save(&app_state, |state| {
         actions::set_text(state, &id, &text);
     });
-    app_state.state.lock().unwrap().clone()
+    app_state.snapshot()
 }
 
 #[tauri::command]
@@ -156,7 +162,7 @@ pub fn set_todo_due(id: String, due: Option<String>, app_state: State<'_, AppSta
     mutate_and_save(&app_state, |state| {
         actions::set_due(state, &id, parsed_due);
     });
-    app_state.state.lock().unwrap().clone()
+    app_state.snapshot()
 }
 
 #[tauri::command]
@@ -164,7 +170,7 @@ pub fn toggle_todo_pin(id: String, app_state: State<'_, AppStateWrapper>) -> App
     mutate_and_save(&app_state, |state| {
         actions::toggle_pinned(state, &id);
     });
-    app_state.state.lock().unwrap().clone()
+    app_state.snapshot()
 }
 
 #[tauri::command]
@@ -172,7 +178,7 @@ pub fn move_todo(id: String, delta: i32, app_state: State<'_, AppStateWrapper>) 
     mutate_and_save(&app_state, |state| {
         actions::move_todo(state, &id, delta);
     });
-    app_state.state.lock().unwrap().clone()
+    app_state.snapshot()
 }
 
 #[tauri::command]
@@ -180,7 +186,7 @@ pub fn reorder_todo(from_id: String, to_id: String, app_state: State<'_, AppStat
     mutate_and_save(&app_state, |state| {
         actions::reorder_todo(state, &from_id, &to_id);
     });
-    app_state.state.lock().unwrap().clone()
+    app_state.snapshot()
 }
 
 #[tauri::command]
@@ -188,7 +194,7 @@ pub fn clear_completed(app_state: State<'_, AppStateWrapper>) -> AppState {
     mutate_and_save(&app_state, |state| {
         actions::clear_completed(state);
     });
-    app_state.state.lock().unwrap().clone()
+    app_state.snapshot()
 }
 
 #[tauri::command]
@@ -196,7 +202,7 @@ pub fn toggle_completed_collapsed(app_state: State<'_, AppStateWrapper>) -> AppS
     mutate_and_save(&app_state, |state| {
         actions::toggle_completed_section(state);
     });
-    app_state.state.lock().unwrap().clone()
+    app_state.snapshot()
 }
 
 #[tauri::command]
@@ -204,7 +210,7 @@ pub fn toggle_subtasks_collapsed(id: String, app_state: State<'_, AppStateWrappe
     mutate_and_save(&app_state, |state| {
         actions::toggle_subtasks_collapsed(state, &id);
     });
-    app_state.state.lock().unwrap().clone()
+    app_state.snapshot()
 }
 
 #[tauri::command]
@@ -212,7 +218,7 @@ pub fn add_subtask(id: String, app_state: State<'_, AppStateWrapper>) -> AppStat
     mutate_and_save(&app_state, |state| {
         actions::add_subtask(state, &id);
     });
-    app_state.state.lock().unwrap().clone()
+    app_state.snapshot()
 }
 
 #[tauri::command]
@@ -220,7 +226,7 @@ pub fn toggle_subtask(id: String, subtask_id: String, app_state: State<'_, AppSt
     mutate_and_save(&app_state, |state| {
         actions::toggle_subtask(state, &id, &subtask_id);
     });
-    app_state.state.lock().unwrap().clone()
+    app_state.snapshot()
 }
 
 #[tauri::command]
@@ -228,7 +234,7 @@ pub fn delete_subtask(id: String, subtask_id: String, app_state: State<'_, AppSt
     mutate_and_save(&app_state, |state| {
         actions::delete_subtask(state, &id, &subtask_id);
     });
-    app_state.state.lock().unwrap().clone()
+    app_state.snapshot()
 }
 
 #[tauri::command]
@@ -236,7 +242,7 @@ pub fn update_subtask_text(id: String, subtask_id: String, text: String, app_sta
     mutate_and_save(&app_state, |state| {
         actions::set_subtask_text(state, &id, &subtask_id, &text);
     });
-    app_state.state.lock().unwrap().clone()
+    app_state.snapshot()
 }
 
 #[tauri::command]
@@ -245,7 +251,7 @@ pub fn create_category(kind: String, app_state: State<'_, AppStateWrapper>) -> A
     mutate_and_save(&app_state, |state| {
         actions::create_category(state, cat_type);
     });
-    app_state.state.lock().unwrap().clone()
+    app_state.snapshot()
 }
 
 #[tauri::command]
@@ -253,7 +259,7 @@ pub fn delete_category(index: usize, app_state: State<'_, AppStateWrapper>) -> A
     mutate_and_save(&app_state, |state| {
         actions::delete_category(state, index);
     });
-    app_state.state.lock().unwrap().clone()
+    app_state.snapshot()
 }
 
 #[tauri::command]
@@ -266,7 +272,7 @@ pub fn rename_category(index: usize, name: String, app_state: State<'_, AppState
             }
         }
     });
-    app_state.state.lock().unwrap().clone()
+    app_state.snapshot()
 }
 
 #[tauri::command]
@@ -274,7 +280,7 @@ pub fn move_category(index: usize, delta: i32, app_state: State<'_, AppStateWrap
     mutate_and_save(&app_state, |state| {
         actions::move_category(state, index, delta);
     });
-    app_state.state.lock().unwrap().clone()
+    app_state.snapshot()
 }
 
 #[tauri::command]
@@ -285,7 +291,7 @@ pub fn update_memo(text: String, app_state: State<'_, AppStateWrapper>) -> AppSt
         cat.memo_text = text;
     }
     let _ = storage::save_app_state(&guard);
-    guard.clone()
+    guard.for_ipc()
 }
 
 #[tauri::command]
@@ -447,7 +453,7 @@ pub fn set_secret_pin(
     cat.memo_text.clear();
 
     let _ = storage::save_app_state(&guard);
-    Ok(guard.clone())
+    Ok(guard.for_ipc())
 }
 
 #[tauri::command]
@@ -482,7 +488,7 @@ pub fn lock_secret(app_state: State<'_, AppStateWrapper>) -> AppState {
     if let Some(cat) = guard.categories.get_mut(idx) {
         cat.lock();
     }
-    guard.clone()
+    guard.for_ipc()
 }
 
 #[tauri::command]
@@ -493,7 +499,7 @@ pub fn set_timeline_scope(scope: String, app_state: State<'_, AppStateWrapper>) 
             cat.timeline_scope = scope;
         }
     });
-    app_state.state.lock().unwrap().clone()
+    app_state.snapshot()
 }
 
 #[tauri::command]
@@ -504,7 +510,7 @@ pub fn set_timeline_period(period: String, app_state: State<'_, AppStateWrapper>
             cat.timeline_period = period;
         }
     });
-    app_state.state.lock().unwrap().clone()
+    app_state.snapshot()
 }
 
 #[tauri::command]
@@ -513,7 +519,7 @@ pub fn add_timeline_item(cat_id: String, text: String, due: Option<String>, app_
     mutate_and_save(&app_state, |state| {
         actions::add_timeline_item(state, &cat_id, &text, parsed_due);
     });
-    app_state.state.lock().unwrap().clone()
+    app_state.snapshot()
 }
 
 #[tauri::command]
@@ -544,7 +550,7 @@ pub fn import_backup(content: String, app_state: State<'_, AppStateWrapper>) -> 
     let mut guard = app_state.state.lock().unwrap();
     *guard = state;
     let _ = storage::save_app_state(&guard);
-    Ok(guard.clone())
+    Ok(guard.for_ipc())
 }
 
 #[tauri::command]
@@ -553,7 +559,7 @@ pub fn undo(app_state: State<'_, AppStateWrapper>) -> Result<AppState, String> {
         let mut guard = app_state.state.lock().unwrap();
         *guard = prev;
         let _ = storage::save_app_state(&guard);
-        Ok(guard.clone())
+        Ok(guard.for_ipc())
     } else {
         Err("没有可撤销的动作".to_string())
     }

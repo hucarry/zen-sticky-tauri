@@ -33,7 +33,15 @@ export interface Category {
   memo_image_path: string;
   timeline_scope: string;
   timeline_period: string;
-  secret: SecretBox | null;
+  /**
+   * 是否已设过 PIN。密文信封本身不会进入 IPC 载荷 —— 前端只需要这个布尔值，
+   * 送出 salt/nonce/ciphertext 等于白送一份可离线爆破的材料。
+   */
+  pin_is_set: boolean;
+  /**
+   * 解锁后的正文。后端标了 serde(skip)，永远不会随状态下发；
+   * 这个字段由前端在 unlockSecret 返回后自行维护。
+   */
   unlocked_text?: string;
 }
 

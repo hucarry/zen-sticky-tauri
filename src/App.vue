@@ -87,7 +87,7 @@
         <SecretView
           v-else-if="currentCategory?.cat_type === 'secret'"
           :is-unlocked="currentCategory.unlocked_text !== undefined"
-          :has-pin="currentCategory.secret !== null"
+          :has-pin="currentCategory.pin_is_set"
           :unlocked-text="currentCategory.unlocked_text"
           :error-msg="secretError"
           @unlock="handleUnlockSecret"
@@ -178,6 +178,7 @@ import TimePickerModal from './components/TimePickerModal.vue';
 import ToastContainer, { type ToastItem } from './components/ToastContainer.vue';
 import { api } from './api/tauri';
 import type { AppState, PaletteDef, Preset, DockSide, DockState, TimelineGroup } from './types';
+import { todayLocalDateStr } from './lib/localdate';
 
 // State
 const state = ref<AppState>({
@@ -462,19 +463,42 @@ async function handleUndo() {
   }
 }
 
+/**
+ * 上一次导出的 Blob URL。
+ *
+ * 不在 click() 之后立刻 revoke —— 下载是异步开始的，同步释放有取消下载的竞态。
+ * 也不用 setTimeout 拖延（那又留下一个无人清理的句柄）。改为在下一次导出与
+ * 组件卸载时回收：任一时刻最多存在一个，不再随导出次数无界增长。
+ */
+let lastExportUrl: string | null = null;
+
+function releaseExportUrl() {
+  if (lastExportUrl) {
+    URL.revokeObjectURL(lastExportUrl);
+    lastExportUrl = null;
+  }
+}
+
 async function handleExportBackup() {
   closeMenus();
+  releaseExportUrl();
+
+  const anchor = document.createElement('a');
   try {
     const json = await api.exportBackup();
     const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `zen_sticky_backup_${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
+    lastExportUrl = URL.createObjectURL(blob);
+    anchor.href = lastExportUrl;
+    // 文件名要用本地日期。toISOString() 是 UTC，UTC+8 凌晨导出会标成前一天。
+    anchor.download = `zen_sticky_backup_${todayLocalDateStr()}.json`;
+    anchor.style.display = 'none';
+    document.body.appendChild(anchor);
+    anchor.click();
     showToast('备份已成功导出！');
   } catch (err: unknown) {
     showToast(`导出失败: ${err}`);
+  } finally {
+    anchor.remove();
   }
 }
 
@@ -505,12 +529,36 @@ function closeMenus() {
   isMoreMenuOpen.value = false;
 }
 
+let toastSeq = 0;
+const toastTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function dismissToast(id: string) {
+  const timer = toastTimers.get(id);
+  if (timer) {
+    clearTimeout(timer);
+    toastTimers.delete(id);
+  }
+  toasts.value = toasts.value.filter(t => t.id !== id);
+}
+
 function showToast(message: string, onUndo?: () => void) {
-  const id = Math.random().toString();
-  toasts.value.push({ id, message, onUndo });
-  setTimeout(() => {
-    toasts.value = toasts.value.filter(t => t.id !== id);
-  }, 4000);
+  // 单调递增的 id 取代 Math.random()：不必再依赖「大概不会撞」。
+  const id = `toast-${++toastSeq}`;
+
+  // 撤销必须只生效一次。此前点了撤销 toast 不消失，可以反复点、反复调 api.undo()，
+  // 一路回滚到更早的状态。
+  const once = onUndo
+    ? () => {
+        dismissToast(id);
+        onUndo();
+      }
+    : undefined;
+
+  toasts.value.push({ id, message, onUndo: once });
+  toastTimers.set(
+    id,
+    setTimeout(() => dismissToast(id), 4000)
+  );
 }
 
 function handleKeydown(e: KeyboardEvent) {
@@ -605,12 +653,18 @@ async function handleToggleAutoHide() {
   }
 }
 
+let mouseUpTimer: ReturnType<typeof setTimeout> | null = null;
+
 function handleWindowMouseUp() {
-  setTimeout(checkDockPosition, 300);
+  // 句柄要存下来：窗口内任意一次点击都会排一个 300ms 的检查，
+  // 卸载时若不清理就会在组件消失后继续跑。
+  if (mouseUpTimer) clearTimeout(mouseUpTimer);
+  mouseUpTimer = setTimeout(checkDockPosition, 300);
 }
 
 let unlistenMoved: (() => void) | null = null;
 let moveDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+let initialDockTimer: ReturnType<typeof setTimeout> | null = null;
 
 onMounted(async () => {
   initData();
@@ -632,7 +686,7 @@ onMounted(async () => {
   }
 
   // 初始检测贴边
-  setTimeout(checkDockPosition, 600);
+  initialDockTimer = setTimeout(checkDockPosition, 600);
 });
 
 onUnmounted(() => {
@@ -641,6 +695,11 @@ onUnmounted(() => {
   if (unlistenMoved) unlistenMoved();
   if (collapseTimer) clearTimeout(collapseTimer);
   if (moveDebounceTimer) clearTimeout(moveDebounceTimer);
+  if (mouseUpTimer) clearTimeout(mouseUpTimer);
+  if (initialDockTimer) clearTimeout(initialDockTimer);
+  for (const timer of toastTimers.values()) clearTimeout(timer);
+  toastTimers.clear();
+  releaseExportUrl();
 });
 </script>
 

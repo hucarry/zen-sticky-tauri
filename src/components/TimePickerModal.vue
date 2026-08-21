@@ -81,6 +81,7 @@ import { ref, onMounted, watch } from 'vue';
 import { ChevronLeft, ChevronRight } from 'lucide-vue-next';
 import { api } from '../api/tauri';
 import type { Preset, DayCell } from '../types';
+import { toLocalDateStr } from '../lib/localdate';
 
 const props = defineProps<{
   initialDue: string | null;
@@ -100,7 +101,7 @@ const today = new Date();
 const year = ref(today.getFullYear());
 const month = ref(today.getMonth() + 1);
 const selectedDateStr = ref<string>(
-  props.initialDue ? props.initialDue.slice(0, 10) : today.toISOString().slice(0, 10)
+  props.initialDue ? props.initialDue.slice(0, 10) : toLocalDateStr(today)
 );
 const selectedTime = ref('18:00');
 
