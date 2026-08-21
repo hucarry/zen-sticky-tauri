@@ -60,6 +60,8 @@ pub fn run() {
             commands::close_window,
             commands::minimize_window,
             commands::start_dragging,
+            commands::get_window_dock_info,
+            commands::set_window_dock_state,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

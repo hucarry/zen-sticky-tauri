@@ -440,3 +440,101 @@ pub fn minimize_window(window: WebviewWindow) {
 pub fn start_dragging(window: WebviewWindow) {
     let _ = window.start_dragging();
 }
+
+#[derive(Debug, Serialize)]
+pub struct DockInfoPayload {
+    pub side: String,
+    pub is_near_edge: bool,
+    pub screen_width: i32,
+    pub screen_height: i32,
+    pub window_x: i32,
+    pub window_y: i32,
+    pub window_width: u32,
+    pub window_height: u32,
+}
+
+#[tauri::command]
+pub fn get_window_dock_info(window: WebviewWindow) -> Result<DockInfoPayload, String> {
+    let monitor = window
+        .current_monitor()
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "No monitor found".to_string())?;
+
+    let mon_size = monitor.size();
+    let mon_pos = monitor.position();
+    let win_pos = window.outer_position().map_err(|e| e.to_string())?;
+    let win_size = window.outer_size().map_err(|e| e.to_string())?;
+    let scale = monitor.scale_factor();
+
+    let threshold = (35.0 * scale) as i32;
+    let right_edge = mon_pos.x + mon_size.width as i32;
+    let is_near_right = (win_pos.x + win_size.width as i32) >= (right_edge - threshold);
+    let is_near_left = win_pos.x <= (mon_pos.x + threshold);
+
+    let side = if is_near_right {
+        "right".to_string()
+    } else if is_near_left {
+        "left".to_string()
+    } else {
+        "none".to_string()
+    };
+
+    Ok(DockInfoPayload {
+        side,
+        is_near_edge: is_near_right || is_near_left,
+        screen_width: mon_size.width as i32,
+        screen_height: mon_size.height as i32,
+        window_x: win_pos.x,
+        window_y: win_pos.y,
+        window_width: win_size.width,
+        window_height: win_size.height,
+    })
+}
+
+#[tauri::command]
+pub fn set_window_dock_state(
+    window: WebviewWindow,
+    side: String,
+    state: String,
+    tab_width: Option<u32>,
+) -> Result<(), String> {
+    let monitor = window
+        .current_monitor()
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "No monitor found".to_string())?;
+
+    let mon_size = monitor.size();
+    let mon_pos = monitor.position();
+    let win_pos = window.outer_position().map_err(|e| e.to_string())?;
+    let win_size = window.outer_size().map_err(|e| e.to_string())?;
+    let scale = monitor.scale_factor();
+
+    // 默认预留 62px 标签宽度露在屏幕边缘内
+    let tab_px = ((tab_width.unwrap_or(62) as f64) * scale) as i32;
+
+    if side == "right" {
+        let right_edge = mon_pos.x + mon_size.width as i32;
+        let target_x = if state == "collapsed" {
+            right_edge - tab_px
+        } else {
+            right_edge - win_size.width as i32
+        };
+        let _ = window.set_position(tauri::Position::Physical(tauri::PhysicalPosition {
+            x: target_x,
+            y: win_pos.y,
+        }));
+    } else if side == "left" {
+        let target_x = if state == "collapsed" {
+            mon_pos.x - (win_size.width as i32 - tab_px)
+        } else {
+            mon_pos.x
+        };
+        let _ = window.set_position(tauri::Position::Physical(tauri::PhysicalPosition {
+            x: target_x,
+            y: win_pos.y,
+        }));
+    }
+
+    Ok(())
+}
+

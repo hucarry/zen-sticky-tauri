@@ -1,6 +1,6 @@
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
-import type { AppState, InitPayload, Preset, DayCell } from '../types';
+import type { AppState, InitPayload, Preset, DayCell, DockInfo, DockSide, DockState } from '../types';
 
 const invoke = async <T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
   try {
@@ -86,4 +86,7 @@ export const api = {
     } catch {}
     return invoke<void>('start_dragging');
   },
+  getWindowDockInfo: () => invoke<DockInfo>('get_window_dock_info'),
+  setWindowDockState: (side: DockSide, state: DockState, tabWidth?: number) =>
+    invoke<void>('set_window_dock_state', { side, state, tabWidth }),
 };

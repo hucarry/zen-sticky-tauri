@@ -81,3 +81,18 @@ export interface DayCell {
   is_today: boolean;
   is_weekend: boolean;
 }
+
+export type DockSide = 'none' | 'right' | 'left';
+export type DockState = 'expanded' | 'collapsed';
+
+export interface DockInfo {
+  side: DockSide;
+  is_near_edge: boolean;
+  screen_width: number;
+  screen_height: number;
+  window_x: number;
+  window_y: number;
+  window_width: number;
+  window_height: number;
+}
+

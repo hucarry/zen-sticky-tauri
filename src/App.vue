@@ -1,5 +1,16 @@
 <template>
-  <div id="main-container" @click="closeMenus">
+  <div
+    id="main-container"
+    :class="{
+      'is-docked': dockSide !== 'none',
+      'is-collapsed': dockState === 'collapsed',
+      'dock-right': dockSide === 'right',
+      'dock-left': dockSide === 'left',
+    }"
+    @click="closeMenus"
+    @mouseenter="handleContainerMouseEnter"
+    @mouseleave="handleContainerMouseLeave"
+  >
     <!-- 左侧：凸出的实体书签标签栏 -->
     <SidebarTabs
       :categories="state.categories"
@@ -127,6 +138,10 @@
 
       <!-- 更多操作菜单 -->
       <div v-if="isMoreMenuOpen" class="more-context-menu" @click.stop>
+        <div class="menu-row" @click="handleToggleAutoHide">
+          {{ isAutoHideEnabled ? '🧲 贴边自动隐藏 (已开启)' : '⬜ 贴边自动隐藏 (已关闭)' }}
+        </div>
+        <div class="menu-sep"></div>
         <div class="menu-row" @click="handleUndo">↩️ 撤销上一步 (Ctrl+Z)</div>
         <div class="menu-row" @click="handleExportBackup">📤 导出数据备份 (JSON)</div>
         <div class="menu-row" @click="triggerImport">📥 导入数据备份</div>
@@ -159,7 +174,7 @@ import SecretView from './components/SecretView.vue';
 import TimePickerModal from './components/TimePickerModal.vue';
 import ToastContainer, { type ToastItem } from './components/ToastContainer.vue';
 import { api } from './api/tauri';
-import type { AppState, PaletteDef, Preset } from './types';
+import type { AppState, PaletteDef, Preset, DockSide, DockState } from './types';
 
 // State
 const state = ref<AppState>({
@@ -170,6 +185,12 @@ const state = ref<AppState>({
 });
 const palettes = ref<PaletteDef[]>([]);
 const timelinePresets = ref<Preset[]>([]);
+
+// Edge Auto-Hide / Docking State
+const isAutoHideEnabled = ref(localStorage.getItem('zen_auto_hide_enabled') !== 'false');
+const dockSide = ref<DockSide>('none');
+const dockState = ref<DockState>('expanded');
+let collapseTimer: ReturnType<typeof setTimeout> | null = null;
 
 // Modals / Menus
 const isNewCategoryMenuOpen = ref(false);
@@ -444,17 +465,105 @@ function handleKeydown(e: KeyboardEvent) {
 
 function handleFooterDrag(e: MouseEvent) {
   if (e.buttons === 1) {
+    if (dockSide.value !== 'none') {
+      dockSide.value = 'none';
+      dockState.value = 'expanded';
+    }
     api.startDragging();
   }
+}
+
+async function checkDockPosition() {
+  if (!isAutoHideEnabled.value) return;
+  try {
+    const info = await api.getWindowDockInfo();
+    if (info && info.is_near_edge) {
+      dockSide.value = info.side;
+      if (dockSide.value !== 'none') {
+        scheduleCollapse(1000);
+      }
+    } else {
+      dockSide.value = 'none';
+      dockState.value = 'expanded';
+    }
+  } catch (err) {
+    console.error('Dock check failed:', err);
+  }
+}
+
+async function handleContainerMouseEnter() {
+  if (collapseTimer) {
+    clearTimeout(collapseTimer);
+    collapseTimer = null;
+  }
+  if (dockSide.value !== 'none' && dockState.value === 'collapsed') {
+    dockState.value = 'expanded';
+    await api.setWindowDockState(dockSide.value, 'expanded');
+  }
+}
+
+function handleContainerMouseLeave() {
+  if (dockSide.value === 'none' || !isAutoHideEnabled.value) return;
+
+  const activeEl = document.activeElement;
+  const isInputFocused =
+    activeEl &&
+    (activeEl.tagName === 'INPUT' ||
+      activeEl.tagName === 'TEXTAREA' ||
+      activeEl.getAttribute('contenteditable') === 'true');
+
+  if (
+    !isNewCategoryMenuOpen.value &&
+    !isMoreMenuOpen.value &&
+    !isTimePickerOpen.value &&
+    !isInputFocused
+  ) {
+    scheduleCollapse(400);
+  }
+}
+
+function scheduleCollapse(delay = 400) {
+  if (collapseTimer) {
+    clearTimeout(collapseTimer);
+  }
+  collapseTimer = setTimeout(async () => {
+    if (dockSide.value !== 'none' && isAutoHideEnabled.value) {
+      dockState.value = 'collapsed';
+      await api.setWindowDockState(dockSide.value, 'collapsed');
+    }
+  }, delay);
+}
+
+async function handleToggleAutoHide() {
+  isAutoHideEnabled.value = !isAutoHideEnabled.value;
+  localStorage.setItem('zen_auto_hide_enabled', isAutoHideEnabled.value ? 'true' : 'false');
+  if (!isAutoHideEnabled.value) {
+    dockSide.value = 'none';
+    dockState.value = 'expanded';
+    await api.setWindowDockState('right', 'expanded');
+    showToast('已关闭贴边自动隐藏');
+  } else {
+    showToast('已开启贴边自动隐藏');
+    checkDockPosition();
+  }
+}
+
+function handleWindowMouseUp() {
+  setTimeout(checkDockPosition, 300);
 }
 
 onMounted(() => {
   initData();
   window.addEventListener('keydown', handleKeydown);
+  window.addEventListener('mouseup', handleWindowMouseUp);
+  // 延时检测初始位置是否已贴边
+  setTimeout(checkDockPosition, 800);
 });
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeydown);
+  window.removeEventListener('mouseup', handleWindowMouseUp);
+  if (collapseTimer) clearTimeout(collapseTimer);
 });
 </script>
 
