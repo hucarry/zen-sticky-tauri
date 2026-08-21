@@ -480,6 +480,7 @@ onUnmounted(() => {
   flex-direction: column;
   overflow: hidden;
   position: relative;
+  z-index: 10;
   transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 

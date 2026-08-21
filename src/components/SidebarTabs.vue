@@ -101,12 +101,12 @@ function getCount(cat: Category): number {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  margin-right: -2px;
+  margin-right: -4px;
   position: relative;
-  z-index: 20;
+  z-index: 1;
   width: 58px;
   flex-shrink: 0;
-  padding: 8px 0 12px 0;
+  padding: 16px 0 16px 0;
 }
 
 .sidebar-tabs-scroll {
@@ -128,7 +128,7 @@ function getCount(cat: Category): number {
 .zen-tab {
   height: 28px;
   min-height: 28px;
-  width: 46px;
+  width: 48px;
   border-top-left-radius: 8px;
   border-bottom-left-radius: 8px;
   border-top-right-radius: 0;
@@ -153,17 +153,15 @@ function getCount(cat: Category): number {
 }
 
 .zen-tab:hover:not(.zen-tab-active) {
-  width: 52px !important;
+  width: 54px !important;
   opacity: 1;
   filter: brightness(1.05);
-  z-index: 25;
 }
 
 .zen-tab.zen-tab-active {
   width: 58px !important;
   opacity: 1 !important;
   box-shadow: -3px 3px 8px rgba(0, 0, 0, 0.16);
-  z-index: 30;
 }
 
 .zen-tab-icon {
