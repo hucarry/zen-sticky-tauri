@@ -271,6 +271,10 @@ async function initData() {
     if (res) {
       state.value = res.state;
       palettes.value = res.palettes || [];
+      // 数据损坏后静默回退是最不该静默的事，后端把告警带到首帧，这里提示出来。
+      if (res.warning) {
+        showToast(res.warning);
+      }
     }
     timelinePresets.value = await api.getTimelinePresets();
   } catch (err) {

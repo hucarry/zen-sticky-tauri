@@ -11,18 +11,26 @@ use tauri::{State, WebviewWindow};
 pub struct AppStateWrapper {
     pub state: Mutex<AppState>,
     pub undo_stack: Mutex<Vec<AppState>>,
+    /// 加载期的告警（数据损坏已回退 / 已重置为默认）。
+    /// 用 take 语义只上报一次；启动时直接 emit 会赶在 webview 就绪之前丢掉。
+    pub load_warning: Mutex<Option<String>>,
 }
 
 impl AppStateWrapper {
-    pub fn new(initial: AppState) -> Self {
+    pub fn new(initial: AppState, load_warning: Option<String>) -> Self {
         AppStateWrapper {
             state: Mutex::new(initial),
             undo_stack: Mutex::new(Vec::new()),
+            load_warning: Mutex::new(load_warning),
         }
     }
 
     pub fn snapshot_for_undo(&self) {
-        let current = self.state.lock().unwrap().clone();
+        // 快照必须先脱敏。此前存的是 AppState 全量 clone，里面带着 session_pin
+        // 明文与解锁后的正文，最多 30 份常驻内存，且绕过了 lock() 和
+        // sanitized_for_disk() 两条清理路径 —— 锁定私密分类之后，PIN 仍然躺在
+        // 撤销栈里。代价是撤销会顺带回到锁定态，这个方向上宁可保守。
+        let current = self.state.lock().unwrap().sanitized_for_disk();
         let mut stack = self.undo_stack.lock().unwrap();
         if stack.len() >= 30 {
             stack.remove(0);
@@ -41,6 +49,8 @@ pub struct InitPayload {
     pub state: AppState,
     pub palettes: Vec<crate::models::PaletteDef>,
     pub now_iso: String,
+    /// 加载期告警，仅首次调用返回。数据损坏后静默回退是最不该发生的静默。
+    pub warning: Option<String>,
 }
 
 #[tauri::command]
@@ -50,6 +60,7 @@ pub fn get_initial_data(app_state: State<'_, AppStateWrapper>) -> InitPayload {
         state,
         palettes: PALETTES.to_vec(),
         now_iso: datetime::to_iso(Local::now().naive_local()),
+        warning: app_state.load_warning.lock().unwrap().take(),
     }
 }
 

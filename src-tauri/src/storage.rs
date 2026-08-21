@@ -3,6 +3,7 @@ use crate::models::{AppState, Category, CategoryType, Subtask, TodoItem, SCHEMA_
 use chrono::{Duration, NaiveDateTime};
 use std::collections::HashSet;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug)]
@@ -74,9 +75,13 @@ pub fn load_app_state(now: NaiveDateTime) -> LoadOutcome {
 }
 
 fn recover_or_seed(now: NaiveDateTime, _why: &mut String) -> AppState {
-    let bak = backup_path();
-    if bak.exists() {
-        if let Ok(content) = fs::read_to_string(&bak) {
+    // 依次尝试两代备份。只保留一代时，「损坏 → 从备份恢复 → 首次保存」这条
+    // 序列会正好把唯一可用的备份覆盖掉。
+    for candidate in [backup_path(), previous_backup_path()] {
+        if !candidate.exists() {
+            continue;
+        }
+        if let Ok(content) = fs::read_to_string(&candidate) {
             if let Ok(mut state) = migrate::load_any(&content, now.date()) {
                 if !state.categories.is_empty() {
                     state.clamp_active();
@@ -92,8 +97,14 @@ fn backup_path() -> PathBuf {
     get_storage_dir().join("zen_data.json.bak")
 }
 
+/// 上一代备份。
+fn previous_backup_path() -> PathBuf {
+    get_storage_dir().join("zen_data.json.bak.1")
+}
+
 fn temp_path() -> PathBuf {
-    get_storage_dir().join("zen_data.json.tmp")
+    // 带上进程 id：固定的 .tmp 路径会让两个实例互相踩。
+    get_storage_dir().join(format!("zen_data.json.{}.tmp", std::process::id()))
 }
 
 pub fn save_app_state(state: &AppState) -> Result<(), StorageError> {
@@ -102,11 +113,40 @@ pub fn save_app_state(state: &AppState) -> Result<(), StorageError> {
     write_atomic(&get_storage_path(), &json)
 }
 
+/// 只有当现有文件本身可解析时，才把它轮转成备份。
+///
+/// 此前是无条件 `fs::copy`：主文件一旦损坏，这次保存就会把损坏内容盖到备份上，
+/// 于是两个副本同时失效。
+fn rotate_backups(current: &Path) {
+    rotate_backups_at(current, &backup_path(), &previous_backup_path());
+}
+
+/// 显式接收三个路径的版本，便于在临时目录里测试。
+fn rotate_backups_at(current: &Path, bak: &Path, prev: &Path) {
+    let Ok(existing) = fs::read_to_string(current) else {
+        return;
+    };
+    if serde_json::from_str::<serde_json::Value>(&existing).is_err() {
+        return;
+    }
+    if bak.exists() {
+        let _ = fs::copy(bak, prev);
+    }
+    let _ = fs::write(bak, existing.as_bytes());
+}
+
 fn write_atomic(path: &Path, contents: &str) -> Result<(), StorageError> {
     let tmp = temp_path();
-    fs::write(&tmp, contents).map_err(|e| StorageError::Io(e.to_string()))?;
+    {
+        let mut file = fs::File::create(&tmp).map_err(|e| StorageError::Io(e.to_string()))?;
+        file.write_all(contents.as_bytes())
+            .map_err(|e| StorageError::Io(e.to_string()))?;
+        // rename 本身是原子的，但内容仍可能只在页缓存里。此时断电，落地的会是
+        // 一个长度为 0 的文件 —— 原子性保住了，数据没保住。
+        file.sync_all().map_err(|e| StorageError::Io(e.to_string()))?;
+    }
     if path.exists() {
-        let _ = fs::copy(path, backup_path());
+        rotate_backups(path);
     }
     fs::rename(&tmp, path).map_err(|e| StorageError::Io(e.to_string()))
 }
@@ -289,6 +329,69 @@ pub fn get_seed_state(now: NaiveDateTime) -> AppState {
 mod tests {
     use super::*;
     use crate::datetime::{classify, Bucket};
+
+    /// 每个测试一个独立目录，避免并行执行时互相干扰。
+    fn scratch_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("zen_sticky_test_{tag}_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_corrupt_current_file_is_not_allowed_to_overwrite_a_good_backup() {
+        // 此前每次保存都无条件把主文件 copy 成 .bak。主文件一旦损坏，
+        // 这一次保存就会让两个副本同时失效。
+        let dir = scratch_dir("rotate_corrupt");
+        let current = dir.join("data.json");
+        let bak = dir.join("data.json.bak");
+        let prev = dir.join("data.json.bak.1");
+
+        fs::write(&bak, r#"{"schema_version":3,"good":true}"#).unwrap();
+        fs::write(&current, "{ 这不是合法 JSON").unwrap();
+
+        rotate_backups_at(&current, &bak, &prev);
+
+        assert_eq!(
+            fs::read_to_string(&bak).unwrap(),
+            r#"{"schema_version":3,"good":true}"#,
+            "损坏的主文件不该被轮转进备份"
+        );
+    }
+
+    #[test]
+    fn a_valid_current_file_rotates_into_two_generations() {
+        let dir = scratch_dir("rotate_valid");
+        let current = dir.join("data.json");
+        let bak = dir.join("data.json.bak");
+        let prev = dir.join("data.json.bak.1");
+
+        fs::write(&bak, r#"{"gen":1}"#).unwrap();
+        fs::write(&current, r#"{"gen":2}"#).unwrap();
+
+        rotate_backups_at(&current, &bak, &prev);
+
+        assert_eq!(fs::read_to_string(&bak).unwrap(), r#"{"gen":2}"#);
+        assert_eq!(
+            fs::read_to_string(&prev).unwrap(),
+            r#"{"gen":1}"#,
+            "上一代备份必须保住：恢复之后的首次保存不该吃掉唯一可用副本"
+        );
+    }
+
+    #[test]
+    fn rotating_without_an_existing_backup_just_creates_one() {
+        let dir = scratch_dir("rotate_first");
+        let current = dir.join("data.json");
+        let bak = dir.join("data.json.bak");
+        let prev = dir.join("data.json.bak.1");
+
+        fs::write(&current, r#"{"gen":1}"#).unwrap();
+        rotate_backups_at(&current, &bak, &prev);
+
+        assert_eq!(fs::read_to_string(&bak).unwrap(), r#"{"gen":1}"#);
+        assert!(!prev.exists());
+    }
 
     fn now() -> NaiveDateTime {
         crate::datetime::parse_flexible("2026-08-21T09:00").unwrap()

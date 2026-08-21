@@ -14,7 +14,9 @@ use chrono::Local;
 pub fn run() {
     let now = Local::now().naive_local();
     let outcome = storage::load_app_state(now);
-    let app_state_wrapper = AppStateWrapper::new(outcome.state);
+    // outcome.warning 此前被直接丢弃 —— "数据文件损坏，已回退到备份" 这类信息
+    // 恰恰是最需要让用户知道的。交给 get_initial_data 在首帧带给前端。
+    let app_state_wrapper = AppStateWrapper::new(outcome.state, outcome.warning);
 
     tauri::Builder::default()
         .manage(app_state_wrapper)

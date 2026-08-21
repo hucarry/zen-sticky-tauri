@@ -66,6 +66,8 @@ export interface InitPayload {
   state: AppState;
   palettes: PaletteDef[];
   now_iso: string;
+  /** 加载期告警（数据损坏已回退等），仅首次调用返回。 */
+  warning: string | null;
 }
 
 export interface Preset {

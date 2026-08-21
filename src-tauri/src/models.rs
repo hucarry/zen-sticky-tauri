@@ -283,11 +283,14 @@ impl AppState {
         self.categories.iter().any(|c| c.cat_type == cat_type)
     }
 
+    /// 抹掉会话态明文（解锁后的正文与 session_pin）后的副本。
+    ///
+    /// 用 `lock()` 而不是直接赋 `None`：clone 出来的那份 String 若不清零就被释放，
+    /// 明文 PIN 会留在已释放的堆内存里。这条路径每次保存都会走一遍。
     pub fn sanitized_for_disk(&self) -> AppState {
         let mut copy = self.clone();
         for cat in &mut copy.categories {
-            cat.unlocked_text = None;
-            cat.session_pin = None;
+            cat.lock();
         }
         copy
     }
@@ -421,6 +424,32 @@ mod tests {
         state.categories[0].lock();
         assert!(!state.categories[0].is_unlocked());
         assert_eq!(state.categories[0].visible_memo(), "");
+    }
+
+    #[test]
+    fn the_sanitized_copy_holds_no_session_state_in_memory() {
+        // 撤销栈现在存的就是这份副本。上一个测试只看序列化结果，而
+        // unlocked_text / session_pin 本来就是 serde(skip)，JSON 里永远看不到
+        // 它们 —— 那条断言无法区分「字段已清空」和「字段只是没被序列化」。
+        // 真正需要保证的是内存中的字段确实空了。
+        let mut cat = Category::new(CategoryType::Secret, "私密", 6);
+        cat.secret = Some(crate::crypto::seal("PIN123456", "机密内容").unwrap());
+        cat.unlocked_text = Some("机密内容".to_string());
+        cat.session_pin = Some("PIN123456".to_string());
+
+        let mut state = AppState::default();
+        state.categories.push(cat);
+
+        let snapshot = state.sanitized_for_disk();
+        assert!(snapshot.categories[0].unlocked_text.is_none());
+        assert!(snapshot.categories[0].session_pin.is_none());
+        assert!(
+            snapshot.categories[0].secret.is_some(),
+            "密文必须保留，否则撤销会销毁数据"
+        );
+
+        // 脱敏取的是副本，不该影响当前会话
+        assert!(state.categories[0].is_unlocked());
     }
 
     #[test]
