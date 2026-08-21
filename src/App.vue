@@ -1,0 +1,659 @@
+<template>
+  <div id="main-container" @click="closeMenus">
+    <!-- 左侧：凸出的实体书签标签栏 -->
+    <SidebarTabs
+      :categories="state.categories"
+      :active-index="state.active_index"
+      :palettes="palettes"
+      @select-category="handleSelectCategory"
+      @open-new-menu="isNewCategoryMenuOpen = !isNewCategoryMenuOpen"
+    />
+
+    <!-- 右侧：便签主体卡片 -->
+    <div
+      id="sticky-note"
+      :style="{
+        backgroundColor: activePalette.bg,
+        borderColor: activePalette.border,
+        color: activePalette.text || '#1e293b',
+      }"
+    >
+      <!-- 顶栏 Header -->
+      <HeaderBar
+        :title="currentCategory?.name || '待办清单'"
+        :cat-type="currentCategory?.cat_type || 'todo'"
+        :is-pinned="state.is_pinned"
+        @toggle-more-menu="isMoreMenuOpen = !isMoreMenuOpen"
+        @next-theme="handleNextTheme"
+        @toggle-pin="handleTogglePin"
+        @minimize="handleMinimize"
+        @close="handleClose"
+        @lock-secret="handleLockSecret"
+      />
+
+      <!-- 核心视图区域 -->
+      <div class="zen-content-area">
+        <!-- 待办清单 -->
+        <TodoView
+          v-if="currentCategory?.cat_type === 'todo'"
+          :todo-items="currentCategory.todo_items"
+          :is-completed-collapsed="currentCategory.is_completed_collapsed"
+          @add-todo="handleAddTodo"
+          @toggle-todo="handleToggleTodo"
+          @delete-todo="handleDeleteTodo"
+          @update-text="handleUpdateTodoText"
+          @toggle-pin="handleToggleTodoPin"
+          @open-time-picker="openTimePicker"
+          @add-subtask="handleAddSubtask"
+          @toggle-subtask="handleToggleSubtask"
+          @delete-subtask="handleDeleteSubtask"
+          @update-subtask-text="handleUpdateSubtaskText"
+          @toggle-subtasks-collapsed="handleToggleSubtasksCollapsed"
+          @toggle-completed-collapsed="handleToggleCompletedCollapsed"
+          @clear-completed="handleClearCompleted"
+        />
+
+        <!-- 日程时间轴 -->
+        <TimelineView
+          v-else-if="currentCategory?.cat_type === 'timeline'"
+          :categories="state.categories"
+          :current-period="currentCategory.timeline_period || 'all'"
+          :presets="timelinePresets"
+          @update-period="handleUpdateTimelinePeriod"
+          @toggle-todo="handleToggleTodo"
+          @open-time-picker="openTimePicker"
+          @add-timeline-item="handleAddTimelineItem"
+        />
+
+        <!-- 记事便签 -->
+        <MemoView
+          v-else-if="currentCategory?.cat_type === 'normal'"
+          :memo-text="currentCategory.memo_text"
+          @update-memo="handleUpdateMemo"
+        />
+
+        <!-- 私密备忘 -->
+        <SecretView
+          v-else-if="currentCategory?.cat_type === 'secret'"
+          :is-unlocked="currentCategory.unlocked_text !== undefined"
+          :unlocked-text="currentCategory.unlocked_text"
+          :error-msg="secretError"
+          @unlock="handleUnlockSecret"
+          @lock-now="handleLockSecret"
+          @update-secret-text="handleUpdateSecretText"
+        />
+      </div>
+
+      <!-- 便签底栏 Footer -->
+      <footer class="zen-footer" data-tauri-drag-region @mousedown="handleFooterDrag">
+        <span class="footer-stats" data-tauri-drag-region>{{ footerStats }}</span>
+        <span class="footer-brand" data-tauri-drag-region>Zen Sticky</span>
+      </footer>
+
+      <!-- 时间选择器抽屉 -->
+      <TimePickerModal
+        v-if="isTimePickerOpen"
+        :initial-due="activeTodoDue"
+        @close="isTimePickerOpen = false"
+        @select-preset="handleSetDue"
+        @confirm-due="handleSetDue"
+        @clear-due="handleSetDue(null)"
+      />
+
+      <!-- 新建分类抽屉/菜单 -->
+      <div v-if="isNewCategoryMenuOpen" class="new-tab-drawer" @click.stop>
+        <div class="drawer-handle" @click="isNewCategoryMenuOpen = false"></div>
+        <div class="new-tab-header">
+          <span class="drawer-title">新建便签分类</span>
+          <button class="btn-close-drawer" @click="isNewCategoryMenuOpen = false">&times;</button>
+        </div>
+        <div class="cat-type-grid">
+          <button class="type-card type-todo" @click="handleCreateCategory('todo')">
+            <span class="type-icon">📝</span>
+            <div class="type-info">
+              <span class="type-title">待办清单</span>
+              <span class="type-desc">任务拆解与日程</span>
+            </div>
+          </button>
+          <button class="type-card type-normal" @click="handleCreateCategory('normal')">
+            <span class="type-icon">📖</span>
+            <div class="type-info">
+              <span class="type-title">便签记事</span>
+              <span class="type-desc">Markdown 笔记</span>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <!-- 更多操作菜单 -->
+      <div v-if="isMoreMenuOpen" class="more-context-menu" @click.stop>
+        <div class="menu-row" @click="handleUndo">↩️ 撤销上一步 (Ctrl+Z)</div>
+        <div class="menu-row" @click="handleExportBackup">📤 导出数据备份 (JSON)</div>
+        <div class="menu-row" @click="triggerImport">📥 导入数据备份</div>
+        <div class="menu-sep"></div>
+        <div class="menu-row text-danger" @click="handleDeleteCategory">🗑️ 删除当前便签</div>
+      </div>
+
+      <input
+        ref="fileInputRef"
+        type="file"
+        accept=".json"
+        style="display: none"
+        @change="handleImportFile"
+      />
+
+      <!-- Toast 撤销提示 -->
+      <ToastContainer :toasts="toasts" />
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, computed, onMounted, onUnmounted } from 'vue';
+import HeaderBar from './components/HeaderBar.vue';
+import SidebarTabs from './components/SidebarTabs.vue';
+import TodoView from './components/TodoView.vue';
+import TimelineView from './components/TimelineView.vue';
+import MemoView from './components/MemoView.vue';
+import SecretView from './components/SecretView.vue';
+import TimePickerModal from './components/TimePickerModal.vue';
+import ToastContainer, { type ToastItem } from './components/ToastContainer.vue';
+import { api } from './api/tauri';
+import type { AppState, PaletteDef, Preset } from './types';
+
+// State
+const state = ref<AppState>({
+  schema_version: 3,
+  categories: [],
+  active_index: 0,
+  is_pinned: false,
+});
+const palettes = ref<PaletteDef[]>([]);
+const timelinePresets = ref<Preset[]>([]);
+
+// Modals / Menus
+const isNewCategoryMenuOpen = ref(false);
+const isMoreMenuOpen = ref(false);
+const isTimePickerOpen = ref(false);
+const activeTodoIdForPicker = ref<string | null>(null);
+const activeTodoDue = ref<string | null>(null);
+const secretError = ref('');
+const fileInputRef = ref<HTMLInputElement | null>(null);
+const toasts = ref<ToastItem[]>([]);
+
+const currentCategory = computed(() => {
+  if (!state.value.categories || state.value.categories.length === 0) return null;
+  const idx = Math.min(state.value.active_index, state.value.categories.length - 1);
+  return state.value.categories[idx];
+});
+
+const activePalette = computed<PaletteDef>(() => {
+  const cat = currentCategory.value;
+  if (!cat || palettes.value.length === 0) {
+    return {
+      id: 'pure_white',
+      name: '极简白',
+      tab_color: '#8b5cf6',
+      bg: '#ffffff',
+      border: '#e2e8f0',
+      text: '#1e293b',
+      is_dark: false,
+    };
+  }
+  return palettes.value[cat.theme_index % palettes.value.length];
+});
+
+const footerStats = computed(() => {
+  const cat = currentCategory.value;
+  if (!cat) return 'Zen Sticky';
+  if (cat.cat_type === 'todo') {
+    const total = (cat.todo_items || []).length;
+    const done = (cat.todo_items || []).filter(i => i.completed).length;
+    return `${done}/${total} 完成 · 拖拽排序 · 点击拆解`;
+  }
+  if (cat.cat_type === 'normal') {
+    return `${(cat.memo_text || '').length} 字符 · Markdown 记事`;
+  }
+  if (cat.cat_type === 'secret') {
+    return cat.unlocked_text !== undefined ? '🔓 已解锁安全便签' : '🔒 私密加密保护中';
+  }
+  return 'Zen Sticky';
+});
+
+// Handlers
+async function initData() {
+  try {
+    const res = await api.getInitialData();
+    if (res) {
+      state.value = res.state;
+      palettes.value = res.palettes || [];
+    }
+    timelinePresets.value = await api.getTimelinePresets();
+  } catch (err) {
+    console.error('Init failed:', err);
+  }
+}
+
+async function handleSelectCategory(index: number) {
+  state.value = await api.setActiveCategory(index);
+}
+
+async function handleNextTheme() {
+  state.value = await api.nextTheme();
+}
+
+async function handleTogglePin() {
+  const isPinned = await api.togglePin();
+  state.value.is_pinned = isPinned;
+}
+
+async function handleMinimize() {
+  await api.minimizeWindow();
+}
+
+async function handleClose() {
+  await api.closeWindow();
+}
+
+async function handleAddTodo(text: string) {
+  state.value = await api.addTodo(text);
+}
+
+async function handleToggleTodo(id: string) {
+  state.value = await api.toggleTodo(id);
+}
+
+async function handleDeleteTodo(id: string) {
+  state.value = await api.deleteTodo(id);
+}
+
+async function handleUpdateTodoText(id: string, text: string) {
+  state.value = await api.updateTodoText(id, text);
+}
+
+async function handleToggleTodoPin(id: string) {
+  state.value = await api.toggleTodoPin(id);
+}
+
+async function handleAddSubtask(id: string) {
+  state.value = await api.addSubtask(id);
+}
+
+async function handleToggleSubtask(id: string, subtaskId: string) {
+  state.value = await api.toggleSubtask(id, subtaskId);
+}
+
+async function handleDeleteSubtask(id: string, subtaskId: string) {
+  state.value = await api.deleteSubtask(id, subtaskId);
+}
+
+async function handleUpdateSubtaskText(id: string, subtaskId: string, text: string) {
+  state.value = await api.updateSubtaskText(id, subtaskId, text);
+}
+
+async function handleToggleSubtasksCollapsed(id: string) {
+  state.value = await api.toggleSubtasksCollapsed(id);
+}
+
+async function handleToggleCompletedCollapsed() {
+  state.value = await api.toggleCompletedCollapsed();
+}
+
+async function handleClearCompleted() {
+  state.value = await api.clearCompleted();
+  showToast('已清空已完成待办', async () => {
+    state.value = await api.undo();
+  });
+}
+
+function openTimePicker(id: string, due: string | null) {
+  activeTodoIdForPicker.value = id;
+  activeTodoDue.value = due;
+  isTimePickerOpen.value = true;
+}
+
+async function handleSetDue(due: string | null) {
+  if (activeTodoIdForPicker.value) {
+    state.value = await api.setTodoDue(activeTodoIdForPicker.value, due);
+    isTimePickerOpen.value = false;
+  }
+}
+
+async function handleUpdateTimelinePeriod(period: string) {
+  state.value = await api.setTimelinePeriod(period);
+}
+
+async function handleAddTimelineItem(text: string, due: string | null) {
+  const cat = state.value.categories.find(c => c.cat_type === 'todo');
+  if (cat) {
+    state.value = await api.addTimelineItem(cat.id, text, due);
+  }
+}
+
+async function handleUpdateMemo(text: string) {
+  state.value = await api.updateMemo(text);
+}
+
+async function handleUnlockSecret(pin: string) {
+  try {
+    const text = await api.unlockSecret(pin);
+    secretError.value = '';
+    if (currentCategory.value) {
+      currentCategory.value.unlocked_text = text;
+    }
+  } catch (err: unknown) {
+    secretError.value = String(err);
+  }
+}
+
+async function handleLockSecret() {
+  state.value = await api.lockSecret();
+  if (currentCategory.value) {
+    currentCategory.value.unlocked_text = undefined;
+  }
+}
+
+async function handleUpdateSecretText(text: string) {
+  try {
+    await api.updateSecretMemo(text);
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+async function handleCreateCategory(kind: string) {
+  state.value = await api.createCategory(kind);
+  closeMenus();
+}
+
+async function handleDeleteCategory() {
+  closeMenus();
+  if (confirm('确认删除此便签分类？')) {
+    state.value = await api.deleteCategory(state.value.active_index);
+    showToast('分类已删除');
+  }
+}
+
+async function handleUndo() {
+  closeMenus();
+  try {
+    state.value = await api.undo();
+    showToast('已撤销上一步操作');
+  } catch (err: unknown) {
+    showToast(String(err));
+  }
+}
+
+async function handleExportBackup() {
+  closeMenus();
+  try {
+    const json = await api.exportBackup();
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `zen_sticky_backup_${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    showToast('备份已成功导出！');
+  } catch (err: unknown) {
+    showToast(`导出失败: ${err}`);
+  }
+}
+
+function triggerImport() {
+  closeMenus();
+  fileInputRef.value?.click();
+}
+
+function handleImportFile(e: Event) {
+  const target = e.target as HTMLInputElement;
+  const file = target.files?.[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = async (evt) => {
+    try {
+      state.value = await api.importBackup(String(evt.target?.result));
+      showToast('备份数据已成功恢复！');
+    } catch (err: unknown) {
+      showToast(`导入失败: ${err}`);
+    }
+  };
+  reader.readAsText(file);
+}
+
+function closeMenus() {
+  isNewCategoryMenuOpen.value = false;
+  isMoreMenuOpen.value = false;
+}
+
+function showToast(message: string, onUndo?: () => void) {
+  const id = Math.random().toString();
+  toasts.value.push({ id, message, onUndo });
+  setTimeout(() => {
+    toasts.value = toasts.value.filter(t => t.id !== id);
+  }, 4000);
+}
+
+function handleKeydown(e: KeyboardEvent) {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
+    e.preventDefault();
+    handleUndo();
+  }
+}
+
+function handleFooterDrag(e: MouseEvent) {
+  if (e.buttons === 1) {
+    api.startDragging();
+  }
+}
+
+onMounted(() => {
+  initData();
+  window.addEventListener('keydown', handleKeydown);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeydown);
+});
+</script>
+
+<style scoped>
+#main-container {
+  width: 100%;
+  height: 100vh;
+  display: flex;
+  align-items: stretch;
+  background: transparent;
+  padding: 4px;
+  overflow: hidden;
+  position: relative;
+}
+
+#sticky-note {
+  flex: 1;
+  height: 100%;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  box-shadow: -2px 4px 18px rgba(0, 0, 0, 0.08);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.zen-content-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.zen-footer {
+  height: 22px;
+  min-height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  border-top: 1px solid rgba(0, 0, 0, 0.04);
+  background: transparent;
+  font-size: 9px;
+  color: #94a3b8;
+  cursor: move;
+}
+
+.footer-stats {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.footer-brand {
+  font-weight: 600;
+  opacity: 0.7;
+}
+
+/* 新建分类抽屉 */
+.new-tab-drawer {
+  position: absolute;
+  inset-x: 6px;
+  bottom: 24px;
+  background: #ffffff;
+  border: 1px solid rgba(139, 92, 246, 0.3);
+  border-radius: 12px;
+  padding: 8px 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  animation: slide-up 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.drawer-handle {
+  width: 24px;
+  height: 3px;
+  border-radius: 9999px;
+  background: #cbd5e1;
+  margin: 0 auto;
+  cursor: pointer;
+}
+
+.new-tab-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.drawer-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.btn-close-drawer {
+  border: none;
+  background: transparent;
+  font-size: 14px;
+  color: #94a3b8;
+  cursor: pointer;
+}
+
+.cat-type-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.type-card {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  background: #f8fafc;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.12s ease;
+}
+
+.type-card:hover {
+  background: #f5f3ff;
+  border-color: #a78bfa;
+}
+
+.type-icon {
+  font-size: 16px;
+}
+
+.type-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.type-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.type-desc {
+  font-size: 8px;
+  color: #64748b;
+}
+
+/* 更多菜单 */
+.more-context-menu {
+  position: absolute;
+  top: 34px;
+  right: 8px;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 8px;
+  padding: 4px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 140px;
+}
+
+.menu-row {
+  font-size: 10.5px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  color: #1e293b;
+  transition: all 0.1s ease;
+}
+
+.menu-row:hover {
+  background: #f1f5f9;
+}
+
+.menu-row.text-danger:hover {
+  background: #fee2e2;
+  color: #e11d48;
+}
+
+.menu-sep {
+  height: 1px;
+  background: rgba(0, 0, 0, 0.06);
+  margin: 2px 0;
+}
+
+@keyframes slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+</style>

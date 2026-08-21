@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zen Sticky</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="theme-lavender">
+  <div id="app" class="app-container">
+    <!-- 沉浸式标题栏（支持拖拽） -->
+    <header class="app-header" data-tauri-drag-region>
+      <div class="header-left" data-tauri-drag-region>
+        <span class="header-title" id="headerTitle" data-tauri-drag-region>工作待办</span>
+        <span class="header-badge" id="headerBadge" data-tauri-drag-region>待办</span>
+      </div>
+      <div class="header-actions">
+        <button class="header-btn" id="btnMore" title="菜单 (Ctrl+M)">
+          <svg viewBox="0 0 24 24" class="icon"><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/><circle cx="5" cy="12" r="1.5"/></svg>
+        </button>
+        <button class="header-btn" id="btnTheme" title="切换主题">
+          <svg viewBox="0 0 24 24" class="icon"><path d="M 12 4 A 8 8 0 0 0 12 20 A 8 8 0 0 0 12 4 Z M 12 4 A 8 8 0 0 1 12 20 Z" fill="currentColor"/></svg>
+        </button>
+        <button class="header-btn" id="btnPin" title="置顶便签">
+          <svg viewBox="0 0 24 24" class="icon"><path d="M 12 17 L 12 21 M 6 17 H 18 M 8 17 L 9 12 V 6 H 7 V 4 H 17 V 6 H 15 V 12 L 16 17" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        </button>
+        <button class="header-btn" id="btnMinimize" title="最小化">
+          <svg viewBox="0 0 24 24" class="icon"><path d="M 5 12 L 19 12" stroke="currentColor" stroke-width="1.8"/></svg>
+        </button>
+        <button class="header-btn btn-danger" id="btnClose" title="关闭">
+          <svg viewBox="0 0 24 24" class="icon"><path d="M 18 6 L 6 18 M 6 6 L 18 18" stroke="currentColor" stroke-width="1.8"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 侧边栏/标签栏 + 内容主体 -->
+    <div class="app-main">
+      <!-- 极简标签条 -->
+      <nav class="sidebar-tabs" id="tabList">
+        <!-- 动态渲染各分类 Tab -->
+      </nav>
+
+      <!-- 视图容器 -->
+      <main class="view-content" id="viewContainer">
+        <!-- 1. 待办视图 (Todo View) -->
+        <section class="view-panel" id="todoView">
+          <div class="todo-input-row">
+            <input type="text" id="todoInput" placeholder="添加待办事项 (Enter 提交)..." class="main-input" />
+            <button class="primary-btn-icon" id="btnAddTodo" title="添加 (Enter)">
+              <svg viewBox="0 0 24 24" class="icon"><path d="M 12 5 L 12 19 M 5 12 L 19 12" stroke="currentColor" stroke-width="2"/></svg>
+            </button>
+          </div>
+          <div class="todo-list" id="todoList">
+            <!-- 动态生成待办项 -->
+          </div>
+          <div class="completed-section" id="completedSection">
+            <div class="completed-header" id="completedToggle">
+              <span id="completedLabel">已完成 (0)</span>
+              <div class="completed-actions">
+                <button class="text-btn" id="btnClearCompleted">清空</button>
+                <svg viewBox="0 0 24 24" class="icon chevron"><path d="M 6 9 L 12 15 L 18 9" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+              </div>
+            </div>
+            <div class="todo-list completed-list" id="completedList"></div>
+          </div>
+        </section>
+
+        <!-- 2. 时间轴视图 (Timeline View) -->
+        <section class="view-panel hidden" id="timelineView">
+          <div class="timeline-toolbar">
+            <div class="period-pills" id="periodPills">
+              <button class="pill active" data-period="all">全部</button>
+              <button class="pill" data-period="day">今天</button>
+              <button class="pill" data-period="week">本周</button>
+              <button class="pill" data-period="month">本月</button>
+              <button class="pill" data-period="someday">待定</button>
+            </div>
+            <button class="add-timeline-btn" id="btnOpenAddTimeline" title="新建日程">
+              <svg viewBox="0 0 24 24" class="icon"><path d="M 12 5 L 12 19 M 5 12 L 19 12" stroke="currentColor" stroke-width="2"/></svg>
+            </button>
+          </div>
+          <div class="timeline-buckets" id="timelineBuckets">
+            <!-- 动态分桶渲染 -->
+          </div>
+        </section>
+
+        <!-- 3. 记事备忘视图 (Memo View) -->
+        <section class="view-panel hidden" id="memoView">
+          <div class="memo-toolbar">
+            <button class="tool-btn" data-format="bold" title="粗体 (Ctrl+B)"><b>B</b></button>
+            <button class="tool-btn" data-format="italic" title="斜体 (Ctrl+I)"><i>I</i></button>
+            <button class="tool-btn" data-format="underline" title="下划线 (Ctrl+U)"><u>U</u></button>
+            <button class="tool-btn" data-format="wavy" title="波浪线 (Ctrl+W)">~</button>
+            <button class="tool-btn" data-format="strike" title="删除线 (Ctrl+Shift+X)"><s>S</s></button>
+            <button class="tool-btn" data-format="heading" title="标题">H</button>
+            <button class="tool-btn" data-format="list" title="列表">•</button>
+            <button class="tool-btn" data-format="quote" title="引用">”</button>
+            <button class="tool-btn" data-format="code" title="代码">&lt;&gt;</button>
+            <div class="toolbar-spacer"></div>
+            <button class="tool-btn toggle-preview-btn" id="btnToggleMemoPreview" title="切换源码/预览">预览</button>
+          </div>
+          <div class="memo-editor-container">
+            <textarea id="memoTextarea" placeholder="支持即时 Markdown 语法编辑..."></textarea>
+            <div id="memoPreview" class="memo-preview hidden"></div>
+          </div>
+        </section>
+
+        <!-- 4. 私密视图 (Secret View) -->
+        <section class="view-panel hidden" id="secretView">
+          <div class="secret-lock-screen" id="secretLockScreen">
+            <div class="lock-icon-wrap">
+              <svg viewBox="0 0 24 24" class="lock-icon"><rect x="3" y="11" width="18" height="11" rx="2" ry="2" stroke="currentColor" stroke-width="2" fill="none"/><path d="M 7 11 V 7 A 5 5 0 0 1 17 7 V 11" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+            </div>
+            <h3 id="secretPromptTitle">私密空间已锁定</h3>
+            <p class="secret-subtitle" id="secretPromptSub">请输入 PIN 码解锁（Argon2id + AES-GCM 保护）</p>
+            <div class="pin-input-group">
+              <input type="password" id="pinInput" maxlength="12" placeholder="输入 PIN 码..." autofocus />
+              <button class="primary-btn" id="btnUnlockSecret">解锁</button>
+            </div>
+            <p class="error-msg hidden" id="secretErrorMsg"></p>
+          </div>
+          <div class="secret-unlocked-screen hidden" id="secretUnlockedScreen">
+            <div class="memo-toolbar">
+              <span class="secure-badge">🛡️ 已加密保护</span>
+              <div class="toolbar-spacer"></div>
+              <button class="tool-btn" id="btnLockSecretNow" title="立即锁定">锁定 🔒</button>
+            </div>
+            <textarea id="secretTextarea" placeholder="在这里输入私密笔记内容..."></textarea>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- 底部状态栏 -->
+    <footer class="app-footer">
+      <div class="footer-left">
+        <span id="footerStats">3 待办 · 1 已完成</span>
+      </div>
+      <div class="footer-right">
+        <span id="footerSaveStatus">已同步</span>
+      </div>
+    </footer>
+
+    <!-- 模态框：时间日期选择器 (Time Picker Drawer) -->
+    <div class="modal-backdrop hidden" id="timePickerModal">
+      <div class="modal-sheet">
+        <div class="sheet-header">
+          <span class="sheet-title">设置到期时间</span>
+          <button class="sheet-close" id="btnCloseTimePicker">×</button>
+        </div>
+        <div class="sheet-body">
+          <div class="quick-presets" id="pickerPresetChips"></div>
+          <div class="calendar-wrap">
+            <div class="calendar-nav">
+              <button class="cal-nav-btn" id="calPrevMonth">&lt;</button>
+              <span class="cal-month-title" id="calMonthTitle">2026年 8月</span>
+              <button class="cal-nav-btn" id="calNextMonth">&gt;</button>
+            </div>
+            <div class="cal-weekdays">
+              <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span class="weekend">六</span><span class="weekend">日</span>
+            </div>
+            <div class="cal-grid" id="calGrid"></div>
+          </div>
+          <div class="clock-row">
+            <label>时刻：</label>
+            <select id="clockSelect" class="clock-select">
+              <option value="09:00">09:00 (上午)</option>
+              <option value="12:00">12:00 (中午)</option>
+              <option value="14:30">14:30 (下午)</option>
+              <option value="18:00" selected>18:00 (傍晚)</option>
+              <option value="20:00">20:00 (晚上)</option>
+              <option value="22:00">22:00 (夜间)</option>
+            </select>
+          </div>
+        </div>
+        <div class="sheet-footer">
+          <button class="text-btn danger" id="btnClearDue">设为待定</button>
+          <button class="primary-btn" id="btnConfirmDue">确定</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 模态框：新建分类菜单 -->
+    <div class="menu-dropdown hidden" id="newCategoryMenu">
+      <button class="menu-item" data-type="todo"><span class="menu-icon">☑</span> 待办清单</button>
+      <button class="menu-item" data-type="timeline"><span class="menu-icon">◷</span> 日程时间轴</button>
+      <button class="menu-item" data-type="normal"><span class="menu-icon">✎</span> 记事备忘</button>
+      <button class="menu-item" data-type="secret"><span class="menu-icon">🔒</span> 私密空间</button>
+    </div>
+
+    <!-- 模态框：更多功能 / 备份导入导出 -->
+    <div class="menu-dropdown hidden" id="moreMenu">
+      <button class="menu-item" id="btnMenuUndo"><span class="menu-icon">↩</span> 撤销 (Ctrl+Z)</button>
+      <button class="menu-item" id="btnMenuExport"><span class="menu-icon">📤</span> 导出备份 JSON</button>
+      <button class="menu-item" id="btnMenuImport"><span class="menu-icon">📥</span> 导入备份 JSON</button>
+      <div class="menu-divider"></div>
+      <button class="menu-item danger" id="btnMenuDeleteCat"><span class="menu-icon">🗑</span> 删除当前分类</button>
+    </div>
+
+    <!-- 隐藏的 File Input 用于导入 -->
+    <input type="file" id="importFileInput" accept=".json" class="hidden" />
+
+    <!-- 全局 Toast 提示（含撤销按钮） -->
+    <div class="toast-container" id="toastContainer"></div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
