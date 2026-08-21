@@ -292,20 +292,56 @@ pub fn unlock_secret(pin: String, app_state: State<'_, AppStateWrapper>) -> Resu
         cat.session_pin = Some(pin);
         Ok(plaintext)
     } else {
-        cat.unlocked_text = Some(cat.memo_text.clone());
-        cat.session_pin = Some(pin);
-        Ok(cat.memo_text.clone())
+        // 从前这里会接受任意 PIN 并直接返回 memo_text，而随手输入的字符串会在下次
+        // 编辑时被静默采纳为真正的 PIN。界面上写着「加密保护」，实际谁都能进，
+        // 且首次的一个笔误会永久变成 PIN。未设 PIN 是一个独立状态，交给前端的
+        // 首次设置流程处理，不能在解锁这条路上放行。
+        Err("尚未设置 PIN".to_string())
     }
 }
 
+/// 判定一次「设置 / 修改 PIN」的请求是否被允许。
+///
+/// 抽成自由函数是为了可测 —— Tauri 命令需要 `State<AppStateWrapper>`，在单元测试里
+/// 构造不出来，这也正是 `commands.rs` 长期零覆盖的原因。安全判定不该躺在测不到的地方。
+pub fn authorize_pin_change(
+    existing: Option<&crypto::SecretBox>,
+    session_pin: Option<&str>,
+    old_pin: Option<&str>,
+    new_pin: &str,
+) -> Result<(), String> {
+    crypto::validate_new_pin(new_pin).map_err(|e| e.to_string())?;
+
+    // 已经存在密文时必须先证明有权改动它：要么本次会话已解锁（session_pin 能开箱），
+    // 要么调用方显式给出旧 PIN。否则任意调用方都能覆盖 cat.secret，而旧密文不留
+    // 副本 —— 那是不可恢复的数据销毁，不只是越权。
+    if let Some(prev) = existing {
+        let proof = session_pin.or(old_pin).ok_or("请先解锁，或提供原 PIN")?;
+        crypto::open(proof, prev).map_err(|_| "原 PIN 不正确".to_string())?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
-pub fn set_secret_pin(pin: String, text: String, app_state: State<'_, AppStateWrapper>) -> Result<AppState, String> {
+pub fn set_secret_pin(
+    pin: String,
+    text: String,
+    old_pin: Option<String>,
+    app_state: State<'_, AppStateWrapper>,
+) -> Result<AppState, String> {
     let mut guard = app_state.state.lock().unwrap();
     let idx = guard.active_index;
     let cat = guard.categories.get_mut(idx).ok_or("找不到当前分类")?;
     if cat.cat_type != CategoryType::Secret {
         return Err("当前不是私密分类".to_string());
     }
+
+    authorize_pin_change(
+        cat.secret.as_ref(),
+        cat.session_pin.as_deref(),
+        old_pin.as_deref(),
+        &pin,
+    )?;
 
     let sealed = crypto::seal(&pin, &text).map_err(|e| e.to_string())?;
     cat.secret = Some(sealed);
@@ -554,5 +590,73 @@ pub fn set_window_dock_state(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const GOOD_PIN: &str = "hunter2!";
+
+    fn sealed(pin: &str) -> crypto::SecretBox {
+        crypto::seal(pin, "机密正文").unwrap()
+    }
+
+    #[test]
+    fn first_time_setup_needs_no_proof() {
+        assert!(authorize_pin_change(None, None, None, GOOD_PIN).is_ok());
+    }
+
+    #[test]
+    fn a_short_pin_is_refused() {
+        let err = authorize_pin_change(None, None, None, "123").unwrap_err();
+        assert!(err.contains("至少"), "错误信息应说明长度要求，实际是：{err}");
+    }
+
+    #[test]
+    fn overwriting_an_existing_secret_without_any_proof_is_refused() {
+        // 这是修掉的那个洞：不校验就覆盖 cat.secret，旧密文不留副本，不可恢复。
+        let existing = sealed("原始PIN123");
+        let err = authorize_pin_change(Some(&existing), None, None, GOOD_PIN).unwrap_err();
+        assert!(err.contains("解锁"), "实际是：{err}");
+    }
+
+    #[test]
+    fn a_wrong_old_pin_is_refused() {
+        let existing = sealed("原始PIN123");
+        let err =
+            authorize_pin_change(Some(&existing), None, Some("猜错了吧"), GOOD_PIN).unwrap_err();
+        assert!(err.contains("原 PIN 不正确"), "实际是：{err}");
+    }
+
+    #[test]
+    fn the_correct_old_pin_authorizes_the_change() {
+        let existing = sealed("原始PIN123");
+        assert!(authorize_pin_change(Some(&existing), None, Some("原始PIN123"), GOOD_PIN).is_ok());
+    }
+
+    #[test]
+    fn an_unlocked_session_authorizes_the_change() {
+        // 会话内已解锁过（session_pin 由 unlock_secret 在验证成功后写入），
+        // 就不必再让用户重输一次旧 PIN。
+        let existing = sealed("原始PIN123");
+        assert!(authorize_pin_change(Some(&existing), Some("原始PIN123"), None, GOOD_PIN).is_ok());
+    }
+
+    #[test]
+    fn a_stale_session_pin_does_not_authorize_the_change() {
+        let existing = sealed("原始PIN123");
+        let err =
+            authorize_pin_change(Some(&existing), Some("过期的PIN"), None, GOOD_PIN).unwrap_err();
+        assert!(err.contains("原 PIN 不正确"), "实际是：{err}");
+    }
+
+    #[test]
+    fn the_length_check_runs_before_the_proof_check() {
+        // 否则「旧 PIN 正确但新 PIN 太短」会先花一次 Argon2 才拒绝。
+        let existing = sealed("原始PIN123");
+        let err = authorize_pin_change(Some(&existing), None, None, "1").unwrap_err();
+        assert!(err.contains("至少"), "实际是：{err}");
+    }
 }
 

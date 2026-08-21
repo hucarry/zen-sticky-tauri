@@ -29,6 +29,8 @@ pub enum CryptoError {
     /// 明文不是合法 UTF-8（正常流程不会出现）。
     NotUtf8,
     KeyDerivation,
+    /// 新设的 PIN 太短。
+    WeakPin,
 }
 
 impl std::fmt::Display for CryptoError {
@@ -38,11 +40,26 @@ impl std::fmt::Display for CryptoError {
             CryptoError::Corrupted(what) => write!(f, "加密数据已损坏（{what}）"),
             CryptoError::NotUtf8 => write!(f, "解密结果不是合法文本"),
             CryptoError::KeyDerivation => write!(f, "密钥派生失败"),
+            CryptoError::WeakPin => write!(f, "PIN 至少需要 {MIN_PIN_LEN} 位"),
         }
     }
 }
 
 impl std::error::Error for CryptoError {}
+
+/// 设置 PIN 时的最小长度。
+///
+/// 只在「设置 / 修改 PIN」时校验，**解锁时不校验** —— 历史上用 4 位 PIN 的用户
+/// 必须仍然能打开自己的数据，否则这条策略就变成了数据丢失。
+pub const MIN_PIN_LEN: usize = 6;
+
+/// 校验一个将要被设置的新 PIN。
+pub fn validate_new_pin(pin: &str) -> Result<(), CryptoError> {
+    if pin.chars().count() < MIN_PIN_LEN {
+        return Err(CryptoError::WeakPin);
+    }
+    Ok(())
+}
 
 /// 派生出的 32 字节密钥，离开作用域时自动清零。
 struct DerivedKey([u8; KEY_LEN]);

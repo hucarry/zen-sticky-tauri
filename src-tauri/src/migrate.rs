@@ -73,20 +73,29 @@ fn normalize_state(value: Value, today: NaiveDate) -> Result<AppState, MigrateEr
     let mut cats_out = Vec::with_capacity(cats_in.len());
     let mut seen_unique: Vec<CategoryType> = Vec::new();
     for cat in cats_in {
-        if let Some(mut normalized) = normalize_category(&cat, today) {
-            let cat_type = normalized
-                .get("cat_type")
-                .and_then(Value::as_str)
-                .map(CategoryType::from_key)
-                .unwrap_or(CategoryType::Todo);
-            if cat_type.is_unique() {
-                if seen_unique.contains(&cat_type) {
-                    normalized.insert("cat_type".into(), json!(CategoryType::Normal.key()));
-                    normalized.insert("secret".into(), Value::Null);
-                } else {
-                    seen_unique.push(cat_type);
+        // 唯一性判定必须发生在归一化之前。normalize_category 会在 secret 分支把正文
+        // 搬进密文信封并清空 memo_text，如果归一化之后再降级并把 secret 置空，
+        // 正文和密文会同时消失。先改类型，再归一化，重复的私密分类就会走 normal
+        // 分支，正文原样保留。
+        let mut cat = cat;
+        let raw_type = cat
+            .as_object()
+            .and_then(|src| read_str(src, &["cat_type", "catType", "type"]))
+            .map(|s| CategoryType::from_key(&s))
+            .unwrap_or(CategoryType::Todo);
+        if raw_type.is_unique() {
+            if seen_unique.contains(&raw_type) {
+                if let Some(obj) = cat.as_object_mut() {
+                    let demoted = json!(CategoryType::Normal.key());
+                    obj.insert("cat_type".into(), demoted.clone());
+                    obj.insert("catType".into(), demoted.clone());
+                    obj.insert("type".into(), demoted);
                 }
+            } else {
+                seen_unique.push(raw_type);
             }
+        }
+        if let Some(normalized) = normalize_category(&cat, today) {
             cats_out.push(Value::Object(normalized));
         }
     }
@@ -191,8 +200,7 @@ fn normalize_category(cat: &Value, today: NaiveDate) -> Option<Map<String, Value
         if let Some(sealed) = src.get("secret").filter(|v| v.is_object()) {
             out.insert("secret".into(), sealed.clone());
             out.insert("memo_text".into(), json!(""));
-        } else {
-            let pin = read_str(src, &["password", "pin"]).unwrap_or_else(|| "1234".to_string());
+        } else if let Some(pin) = read_str(src, &["password", "pin"]) {
             match crate::crypto::seal(&pin, &memo) {
                 Ok(sealed) => {
                     out.insert("secret".into(), serde_json::to_value(sealed).ok()?);
@@ -203,6 +211,13 @@ fn normalize_category(cat: &Value, today: NaiveDate) -> Option<Map<String, Value
                     out.insert("memo_text".into(), json!(memo));
                 }
             }
+        } else {
+            // 老数据里既没有密文信封也没有密码字段 —— 说明它本来就是明文存的。
+            // 绝不替用户编一个默认 PIN：那既给不了真正的保护（常量人人可知），
+            // 又可能让用户因为不知道 PIN 而永久取不回自己的内容。
+            // 保留明文并让 secret 为空，由界面提示用户首次设置 PIN。
+            out.insert("secret".into(), Value::Null);
+            out.insert("memo_text".into(), json!(memo));
         }
     } else {
         out.insert("secret".into(), Value::Null);
@@ -539,6 +554,48 @@ mod tests {
         assert_eq!(state.categories[2].cat_type, CategoryType::Secret);
         assert_eq!(state.categories[3].cat_type, CategoryType::Normal);
         assert!(!state.categories[3].has_pin());
+    }
+
+    #[test]
+    fn demoting_a_duplicate_secret_keeps_its_content() {
+        // 回归测试：曾经的实现先归一化（把正文搬进密文信封、清空 memo_text）
+        // 再降级并把 secret 置空，导致正文与密文同时消失。
+        let raw = r#"[
+          { "id": "c", "type": "secret", "name": "密一", "password": "123456", "memoText": "第一份" },
+          { "id": "d", "type": "secret", "name": "密二", "password": "123456", "memoText": "第二份要保住" }
+        ]"#;
+        let state = load_any(raw, today()).unwrap();
+        assert_eq!(state.categories.len(), 2);
+
+        assert_eq!(state.categories[0].cat_type, CategoryType::Secret);
+        assert!(state.categories[0].has_pin());
+
+        let demoted = &state.categories[1];
+        assert_eq!(demoted.cat_type, CategoryType::Normal);
+        assert!(!demoted.has_pin());
+        assert_eq!(
+            demoted.memo_text, "第二份要保住",
+            "降级不该等于销毁：正文必须原样保留"
+        );
+    }
+
+    #[test]
+    fn legacy_secret_without_password_is_never_sealed_under_a_default_pin() {
+        // 老数据没有 password 字段，说明它本来就是明文存的。替用户编一个默认 PIN
+        // 既给不了真正的保护，又可能让用户永久取不回内容。
+        let raw = r#"[
+          { "id": "s", "type": "secret", "name": "密", "memoText": "从来没设过密码" }
+        ]"#;
+        let state = load_any(raw, today()).unwrap();
+        let cat = &state.categories[0];
+
+        assert_eq!(cat.cat_type, CategoryType::Secret);
+        assert!(cat.secret.is_none(), "不应该凭空生成密文信封");
+        assert!(!cat.has_pin(), "不应该替用户设定 PIN");
+        assert_eq!(
+            cat.memo_text, "从来没设过密码",
+            "正文必须保留，否则用户再也拿不回来"
+        );
     }
 
     #[test]
