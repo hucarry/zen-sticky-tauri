@@ -68,7 +68,15 @@ html, body {
 }
 
 /* Common text formatting */
+/* v-html 注入的内容不受 scoped 样式约束，所以行内标记的样式必须放在全局。 */
 .wavy-underline {
   text-decoration: underline wavy #f43f5e 1.2px;
   text-underline-offset: 2.5px;
+}
+
+.inline-code {
+  background: rgba(0, 0, 0, 0.06);
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-family: var(--font-mono);
 }

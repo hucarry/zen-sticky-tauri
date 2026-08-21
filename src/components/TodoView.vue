@@ -38,7 +38,7 @@
               class="todo-text-content"
               contenteditable="true"
               @blur="handleTextBlur(item.id, $event)"
-              v-html="renderMarkdown(item.text)"
+              v-html="renderTodoText(item.text)"
             ></div>
 
             <!-- 底部元信息标签栏 -->
@@ -187,7 +187,7 @@
             </div>
 
             <div class="todo-body-col">
-              <div class="todo-text-content" v-html="renderMarkdown(item.text)"></div>
+              <div class="todo-text-content" v-html="renderTodoText(item.text)"></div>
               <div v-if="item.due_at" class="todo-meta-row">
                 <div class="meta-chip completed-due-chip" :class="{ 'is-overdue': isOverdue(item.due_at) }">
                   <span v-if="isOverdue(item.due_at)">🔴</span>
@@ -214,6 +214,7 @@
 import { ref, computed } from 'vue';
 import { Check, Clock, ListTree, Pin, X, ChevronDown } from 'lucide-vue-next';
 import type { TodoItem } from '../types';
+import { renderTodoText } from '../lib/markup';
 
 const props = defineProps<{
   todoItems: TodoItem[];
@@ -296,22 +297,6 @@ function getSubtaskProgress(item: TodoItem): string {
 function isAllSubtasksDone(item: TodoItem): boolean {
   if (!item.subtasks || item.subtasks.length === 0) return false;
   return item.subtasks.every(s => s.completed);
-}
-
-function renderMarkdown(text: string): string {
-  if (!text) return '';
-  const escaped = text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-
-  return escaped
-    .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
-    .replace(/~~(.+?)~~/g, '<s>$1</s>')
-    .replace(/\+\+(.+?)\+\+/g, '<u>$1</u>')
-    .replace(/~(.+?)~/g, '<u class="wavy-underline">$1</u>')
-    .replace(/\*(.+?)\*/g, '<i>$1</i>')
-    .replace(/`(.+?)`/g, '<code style="background:rgba(0,0,0,0.06);padding:1px 4px;border-radius:3px;">$1</code>');
 }
 </script>
 
