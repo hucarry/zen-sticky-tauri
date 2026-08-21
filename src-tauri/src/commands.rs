@@ -149,7 +149,11 @@ pub fn delete_todo(id: String, app_state: State<'_, AppStateWrapper>) -> AppStat
 }
 
 #[tauri::command]
-pub fn update_todo_text(id: String, text: String, app_state: State<'_, AppStateWrapper>) -> AppState {
+pub fn update_todo_text(
+    id: String,
+    text: String,
+    app_state: State<'_, AppStateWrapper>,
+) -> AppState {
     mutate_and_save(&app_state, |state| {
         actions::set_text(state, &id, &text);
     });
@@ -157,7 +161,11 @@ pub fn update_todo_text(id: String, text: String, app_state: State<'_, AppStateW
 }
 
 #[tauri::command]
-pub fn set_todo_due(id: String, due: Option<String>, app_state: State<'_, AppStateWrapper>) -> AppState {
+pub fn set_todo_due(
+    id: String,
+    due: Option<String>,
+    app_state: State<'_, AppStateWrapper>,
+) -> AppState {
     let parsed_due = due.as_deref().and_then(datetime::parse_flexible);
     mutate_and_save(&app_state, |state| {
         actions::set_due(state, &id, parsed_due);
@@ -182,7 +190,11 @@ pub fn move_todo(id: String, delta: i32, app_state: State<'_, AppStateWrapper>) 
 }
 
 #[tauri::command]
-pub fn reorder_todo(from_id: String, to_id: String, app_state: State<'_, AppStateWrapper>) -> AppState {
+pub fn reorder_todo(
+    from_id: String,
+    to_id: String,
+    app_state: State<'_, AppStateWrapper>,
+) -> AppState {
     mutate_and_save(&app_state, |state| {
         actions::reorder_todo(state, &from_id, &to_id);
     });
@@ -222,7 +234,11 @@ pub fn add_subtask(id: String, app_state: State<'_, AppStateWrapper>) -> AppStat
 }
 
 #[tauri::command]
-pub fn toggle_subtask(id: String, subtask_id: String, app_state: State<'_, AppStateWrapper>) -> AppState {
+pub fn toggle_subtask(
+    id: String,
+    subtask_id: String,
+    app_state: State<'_, AppStateWrapper>,
+) -> AppState {
     mutate_and_save(&app_state, |state| {
         actions::toggle_subtask(state, &id, &subtask_id);
     });
@@ -230,7 +246,11 @@ pub fn toggle_subtask(id: String, subtask_id: String, app_state: State<'_, AppSt
 }
 
 #[tauri::command]
-pub fn delete_subtask(id: String, subtask_id: String, app_state: State<'_, AppStateWrapper>) -> AppState {
+pub fn delete_subtask(
+    id: String,
+    subtask_id: String,
+    app_state: State<'_, AppStateWrapper>,
+) -> AppState {
     mutate_and_save(&app_state, |state| {
         actions::delete_subtask(state, &id, &subtask_id);
     });
@@ -238,7 +258,12 @@ pub fn delete_subtask(id: String, subtask_id: String, app_state: State<'_, AppSt
 }
 
 #[tauri::command]
-pub fn update_subtask_text(id: String, subtask_id: String, text: String, app_state: State<'_, AppStateWrapper>) -> AppState {
+pub fn update_subtask_text(
+    id: String,
+    subtask_id: String,
+    text: String,
+    app_state: State<'_, AppStateWrapper>,
+) -> AppState {
     mutate_and_save(&app_state, |state| {
         actions::set_subtask_text(state, &id, &subtask_id, &text);
     });
@@ -263,7 +288,11 @@ pub fn delete_category(index: usize, app_state: State<'_, AppStateWrapper>) -> A
 }
 
 #[tauri::command]
-pub fn rename_category(index: usize, name: String, app_state: State<'_, AppStateWrapper>) -> AppState {
+pub fn rename_category(
+    index: usize,
+    name: String,
+    app_state: State<'_, AppStateWrapper>,
+) -> AppState {
     mutate_and_save(&app_state, |state| {
         if let Some(cat) = state.categories.get_mut(index) {
             let t = name.trim();
@@ -457,7 +486,10 @@ pub fn set_secret_pin(
 }
 
 #[tauri::command]
-pub fn update_secret_memo(text: String, app_state: State<'_, AppStateWrapper>) -> Result<(), String> {
+pub fn update_secret_memo(
+    text: String,
+    app_state: State<'_, AppStateWrapper>,
+) -> Result<(), String> {
     let mut guard = app_state.state.lock().unwrap();
     let idx = guard.active_index;
     let cat = guard.categories.get_mut(idx).ok_or("找不到当前分类")?;
@@ -514,7 +546,12 @@ pub fn set_timeline_period(period: String, app_state: State<'_, AppStateWrapper>
 }
 
 #[tauri::command]
-pub fn add_timeline_item(cat_id: String, text: String, due: Option<String>, app_state: State<'_, AppStateWrapper>) -> AppState {
+pub fn add_timeline_item(
+    cat_id: String,
+    text: String,
+    due: Option<String>,
+    app_state: State<'_, AppStateWrapper>,
+) -> AppState {
     let parsed_due = due.as_deref().and_then(datetime::parse_flexible);
     mutate_and_save(&app_state, |state| {
         actions::add_timeline_item(state, &cat_id, &text, parsed_due);
@@ -544,7 +581,10 @@ pub fn export_backup(app_state: State<'_, AppStateWrapper>) -> Result<String, St
 }
 
 #[tauri::command]
-pub fn import_backup(content: String, app_state: State<'_, AppStateWrapper>) -> Result<AppState, String> {
+pub fn import_backup(
+    content: String,
+    app_state: State<'_, AppStateWrapper>,
+) -> Result<AppState, String> {
     let state = storage::import_backup(&content, Local::now().naive_local())?;
     app_state.snapshot_for_undo();
     let mut guard = app_state.state.lock().unwrap();
@@ -713,7 +753,10 @@ mod tests {
     #[test]
     fn a_short_pin_is_refused() {
         let err = authorize_pin_change(None, None, None, "123").unwrap_err();
-        assert!(err.contains("至少"), "错误信息应说明长度要求，实际是：{err}");
+        assert!(
+            err.contains("至少"),
+            "错误信息应说明长度要求，实际是：{err}"
+        );
     }
 
     #[test]
@@ -832,4 +875,3 @@ mod tests {
         assert_eq!(groups[0].title, "今日待办 (8月22日)");
     }
 }
-

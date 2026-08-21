@@ -20,11 +20,17 @@ impl std::fmt::Display for MigrateError {
         match self {
             MigrateError::NotJson(e) => write!(f, "文件不是合法的 JSON：{e}"),
             MigrateError::Unrecognized => {
-                write!(f, "这不像 Zen Sticky 的数据文件（既不是备份信封，也不是分类列表）")
+                write!(
+                    f,
+                    "这不像 Zen Sticky 的数据文件（既不是备份信封，也不是分类列表）"
+                )
             }
             MigrateError::Invalid(e) => write!(f, "数据结构无法识别：{e}"),
             MigrateError::TooNew(v) => {
-                write!(f, "备份来自更新的版本（v{v}），当前程序最高支持 v{SCHEMA_VERSION}")
+                write!(
+                    f,
+                    "备份来自更新的版本（v{v}），当前程序最高支持 v{SCHEMA_VERSION}"
+                )
             }
         }
     }
@@ -67,8 +73,15 @@ fn unwrap_envelope(obj: Map<String, Value>) -> Result<Value, MigrateError> {
 }
 
 fn normalize_state(value: Value, today: NaiveDate) -> Result<AppState, MigrateError> {
-    let obj = value.as_object().cloned().ok_or(MigrateError::Unrecognized)?;
-    let cats_in = obj.get("categories").and_then(Value::as_array).cloned().unwrap_or_default();
+    let obj = value
+        .as_object()
+        .cloned()
+        .ok_or(MigrateError::Unrecognized)?;
+    let cats_in = obj
+        .get("categories")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
 
     let mut cats_out = Vec::with_capacity(cats_in.len());
     let mut seen_unique: Vec<CategoryType> = Vec::new();
@@ -103,12 +116,18 @@ fn normalize_state(value: Value, today: NaiveDate) -> Result<AppState, MigrateEr
     let mut out = Map::new();
     out.insert("schema_version".into(), json!(SCHEMA_VERSION));
     out.insert("categories".into(), Value::Array(cats_out));
-    out.insert("active_index".into(), json!(read_usize(&obj, &["active_index", "activeIndex"])));
+    out.insert(
+        "active_index".into(),
+        json!(read_usize(&obj, &["active_index", "activeIndex"])),
+    );
     out.insert(
         "is_pinned".into(),
         json!(read_bool(&obj, &["is_pinned", "isPinned", "alwaysOnTop"])),
     );
-    if let Some(g) = obj.get("window_geometry").or_else(|| obj.get("windowGeometry")) {
+    if let Some(g) = obj
+        .get("window_geometry")
+        .or_else(|| obj.get("windowGeometry"))
+    {
         out.insert("window_geometry".into(), g.clone());
     }
 
@@ -162,7 +181,10 @@ fn normalize_category(cat: &Value, today: NaiveDate) -> Option<Map<String, Value
     out.insert("theme_index".into(), json!(resolve_theme_index(src)));
     out.insert(
         "is_completed_collapsed".into(),
-        json!(read_bool(src, &["is_completed_collapsed", "isCompletedCollapsed"])),
+        json!(read_bool(
+            src,
+            &["is_completed_collapsed", "isCompletedCollapsed"]
+        )),
     );
     out.insert(
         "timeline_scope".into(),
@@ -171,7 +193,10 @@ fn normalize_category(cat: &Value, today: NaiveDate) -> Option<Map<String, Value
     );
     out.insert(
         "timeline_period".into(),
-        json!(normalize_period(read_str(src, &["timeline_period", "timelinePeriodScope"]))),
+        json!(normalize_period(read_str(
+            src,
+            &["timeline_period", "timelinePeriodScope"]
+        ))),
     );
     out.insert(
         "memo_image_path".into(),
@@ -239,15 +264,29 @@ fn normalize_item(item: &Value, today: NaiveDate) -> Option<Map<String, Value>> 
         json!(read_str(src, &["text", "content"]).unwrap_or_default()),
     );
 
-    let raw_due = read_str(src, &["due_at", "dueAt", "dueDatetime", "due_datetime", "datetime"]);
-    let due = raw_due.as_deref().and_then(|s| parse_legacy_relative(s, today));
-    out.insert("due_at".into(), due.map(|d| json!(to_iso(d))).unwrap_or(Value::Null));
+    let raw_due = read_str(
+        src,
+        &["due_at", "dueAt", "dueDatetime", "due_datetime", "datetime"],
+    );
+    let due = raw_due
+        .as_deref()
+        .and_then(|s| parse_legacy_relative(s, today));
+    out.insert(
+        "due_at".into(),
+        due.map(|d| json!(to_iso(d))).unwrap_or(Value::Null),
+    );
 
     out.insert("completed".into(), json!(read_bool(src, &["completed"])));
-    out.insert("is_pinned".into(), json!(read_bool(src, &["is_pinned", "isPinned"])));
+    out.insert(
+        "is_pinned".into(),
+        json!(read_bool(src, &["is_pinned", "isPinned"])),
+    );
     out.insert(
         "subtasks_collapsed".into(),
-        json!(read_bool(src, &["subtasks_collapsed", "isSubtasksCollapsed"])),
+        json!(read_bool(
+            src,
+            &["subtasks_collapsed", "isSubtasksCollapsed"]
+        )),
     );
 
     let subtasks = src
@@ -271,11 +310,18 @@ fn normalize_item(item: &Value, today: NaiveDate) -> Option<Map<String, Value>> 
 }
 
 fn resolve_theme_index(src: &Map<String, Value>) -> usize {
-    if let Some(i) = src.get("theme_index").or_else(|| src.get("themeIndex")).and_then(Value::as_u64)
+    if let Some(i) = src
+        .get("theme_index")
+        .or_else(|| src.get("themeIndex"))
+        .and_then(Value::as_u64)
     {
         return (i as usize) % PALETTES.len();
     }
-    if let Some(id) = src.get("theme").and_then(|t| t.get("id")).and_then(Value::as_str) {
+    if let Some(id) = src
+        .get("theme")
+        .and_then(|t| t.get("id"))
+        .and_then(Value::as_str)
+    {
         if let Some(pos) = PALETTES.iter().position(|p| p.id == id) {
             return pos;
         }
@@ -290,7 +336,9 @@ fn resolve_theme_index(src: &Map<String, Value>) -> usize {
 }
 
 fn normalize_period(raw: Option<String>) -> String {
-    crate::datetime::Period::from_key(raw.as_deref().unwrap_or("all")).key().to_string()
+    crate::datetime::Period::from_key(raw.as_deref().unwrap_or("all"))
+        .key()
+        .to_string()
 }
 
 fn strip_leading_icon(name: &str) -> String {
@@ -298,7 +346,11 @@ fn strip_leading_icon(name: &str) -> String {
     for t in CategoryType::ALL {
         if let Some(rest) = trimmed.strip_prefix(t.icon()) {
             let rest = rest.trim();
-            return if rest.is_empty() { t.default_name().to_string() } else { rest.to_string() };
+            return if rest.is_empty() {
+                t.default_name().to_string()
+            } else {
+                rest.to_string()
+            };
         }
     }
     if trimmed.is_empty() {
@@ -316,11 +368,17 @@ fn read_str(src: &Map<String, Value>, keys: &[&str]) -> Option<String> {
 }
 
 fn read_bool(src: &Map<String, Value>, keys: &[&str]) -> bool {
-    keys.iter().filter_map(|k| src.get(*k)).find_map(Value::as_bool).unwrap_or(false)
+    keys.iter()
+        .filter_map(|k| src.get(*k))
+        .find_map(Value::as_bool)
+        .unwrap_or(false)
 }
 
 fn read_usize(src: &Map<String, Value>, keys: &[&str]) -> usize {
-    keys.iter().filter_map(|k| src.get(*k)).find_map(Value::as_u64).unwrap_or(0) as usize
+    keys.iter()
+        .filter_map(|k| src.get(*k))
+        .find_map(Value::as_u64)
+        .unwrap_or(0) as usize
 }
 
 pub fn html_to_markdown(html: &str) -> String {
@@ -352,7 +410,11 @@ pub fn html_to_markdown(html: &str) -> String {
                 ("h3", false) | ("h4", false) | ("h5", false) | ("h6", false) => {
                     out.push_str("\n\n### ")
                 }
-                ("h1", true) | ("h2", true) | ("h3", true) | ("h4", true) | ("h5", true)
+                ("h1", true)
+                | ("h2", true)
+                | ("h3", true)
+                | ("h4", true)
+                | ("h5", true)
                 | ("h6", true) => out.push_str("\n\n"),
                 ("br", _) => out.push('\n'),
                 ("hr", _) => out.push_str("\n\n---\n\n"),
@@ -624,14 +686,26 @@ mod tests {
             r#"{{"format":"{BACKUP_FORMAT}","version":{},"state":{{"categories":[]}}}}"#,
             SCHEMA_VERSION + 1
         );
-        assert!(matches!(load_any(&too_new, today()), Err(MigrateError::TooNew(_))));
+        assert!(matches!(
+            load_any(&too_new, today()),
+            Err(MigrateError::TooNew(_))
+        ));
     }
 
     #[test]
     fn errors_are_specific_instead_of_silently_ignored() {
-        assert!(matches!(load_any("not json at all", today()), Err(MigrateError::NotJson(_))));
-        assert!(matches!(load_any(r#"{"hello":"world"}"#, today()), Err(MigrateError::Unrecognized)));
-        assert!(matches!(load_any("42", today()), Err(MigrateError::Unrecognized)));
+        assert!(matches!(
+            load_any("not json at all", today()),
+            Err(MigrateError::NotJson(_))
+        ));
+        assert!(matches!(
+            load_any(r#"{"hello":"world"}"#, today()),
+            Err(MigrateError::Unrecognized)
+        ));
+        assert!(matches!(
+            load_any("42", today()),
+            Err(MigrateError::Unrecognized)
+        ));
     }
 
     #[test]
@@ -663,8 +737,14 @@ mod tests {
     #[test]
     fn html_to_markdown_decodes_entities_and_drops_unknown_tags() {
         assert_eq!(html_to_markdown("a &amp; b &lt;c&gt;"), "a & b <c>");
-        assert_eq!(html_to_markdown(r#"<span class="x">纯文本</span>"#), "纯文本");
-        assert_eq!(html_to_markdown(r#"<img src="data:image/png;base64,AAA">图"#), "图");
+        assert_eq!(
+            html_to_markdown(r#"<span class="x">纯文本</span>"#),
+            "纯文本"
+        );
+        assert_eq!(
+            html_to_markdown(r#"<img src="data:image/png;base64,AAA">图"#),
+            "图"
+        );
         assert_eq!(html_to_markdown("&unknown; x"), "&unknown; x");
     }
 
@@ -677,15 +757,23 @@ mod tests {
     #[test]
     fn v3_state_passes_through_unchanged() {
         let mut state = AppState::default();
-        state.categories.push(crate::models::Category::new(CategoryType::Todo, "甲", 3));
+        state
+            .categories
+            .push(crate::models::Category::new(CategoryType::Todo, "甲", 3));
         state.categories[0]
             .todo_items
-            .push(crate::models::TodoItem::new("x", parse_flexible("2026-09-01T09:00")));
+            .push(crate::models::TodoItem::new(
+                "x",
+                parse_flexible("2026-09-01T09:00"),
+            ));
         let json = serde_json::to_string(&state).unwrap();
         let back = load_any(&json, today()).unwrap();
         assert_eq!(back.categories.len(), 1);
         assert_eq!(back.categories[0].theme_index, 3);
-        assert_eq!(back.categories[0].todo_items[0].due_at, parse_flexible("2026-09-01T09:00"));
+        assert_eq!(
+            back.categories[0].todo_items[0].due_at,
+            parse_flexible("2026-09-01T09:00")
+        );
     }
 
     #[test]
@@ -722,7 +810,10 @@ mod tests {
         let ids: Vec<&str> = state.categories.iter().map(|c| c.id.as_str()).collect();
         assert_eq!(ids[0], "cat-5");
         assert_ne!(ids[2], "cat-5");
-        assert_eq!(ids.iter().collect::<std::collections::HashSet<_>>().len(), 3);
+        assert_eq!(
+            ids.iter().collect::<std::collections::HashSet<_>>().len(),
+            3
+        );
 
         assert_eq!(
             state.categories[1].todo_items[0].due_at,

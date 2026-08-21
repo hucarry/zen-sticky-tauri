@@ -50,17 +50,26 @@ pub struct LoadOutcome {
 pub fn load_app_state(now: NaiveDateTime) -> LoadOutcome {
     let path = get_storage_path();
     if !path.exists() {
-        return LoadOutcome { state: get_seed_state(now), warning: None };
+        return LoadOutcome {
+            state: get_seed_state(now),
+            warning: None,
+        };
     }
     match fs::read_to_string(&path) {
         Ok(content) => match migrate::load_any(&content, now.date()) {
             Ok(mut state) => {
                 if state.categories.is_empty() {
-                    return LoadOutcome { state: get_seed_state(now), warning: None };
+                    return LoadOutcome {
+                        state: get_seed_state(now),
+                        warning: None,
+                    };
                 }
                 state.schema_version = SCHEMA_VERSION;
                 state.clamp_active();
-                LoadOutcome { state, warning: None }
+                LoadOutcome {
+                    state,
+                    warning: None,
+                }
             }
             Err(e) => LoadOutcome {
                 state: recover_or_seed(now, &mut format!("{e}")),
@@ -143,7 +152,8 @@ fn write_atomic(path: &Path, contents: &str) -> Result<(), StorageError> {
             .map_err(|e| StorageError::Io(e.to_string()))?;
         // rename 本身是原子的，但内容仍可能只在页缓存里。此时断电，落地的会是
         // 一个长度为 0 的文件 —— 原子性保住了，数据没保住。
-        file.sync_all().map_err(|e| StorageError::Io(e.to_string()))?;
+        file.sync_all()
+            .map_err(|e| StorageError::Io(e.to_string()))?;
     }
     if path.exists() {
         rotate_backups(path);
@@ -206,7 +216,11 @@ fn at(now: NaiveDateTime, day_offset: i64, hour: u32, minute: u32) -> Option<Nai
 }
 
 fn sub(id_text: &str, completed: bool) -> Subtask {
-    Subtask { id: crate::models::new_id("st"), text: id_text.to_string(), completed }
+    Subtask {
+        id: crate::models::new_id("st"),
+        text: id_text.to_string(),
+        completed,
+    }
 }
 
 fn seed_item(
@@ -266,7 +280,13 @@ pub fn get_seed_state(now: NaiveDateTime) -> AppState {
             false,
             Vec::new(),
         ),
-        seed_item("梳理待分配的*潜在合作商*名单 (待定排期)", None, false, false, Vec::new()),
+        seed_item(
+            "梳理待分配的*潜在合作商*名单 (待定排期)",
+            None,
+            false,
+            false,
+            Vec::new(),
+        ),
     ];
 
     let mut life = Category::new(CategoryType::Todo, "生活杂事", 1);
@@ -282,9 +302,27 @@ pub fn get_seed_state(now: NaiveDateTime) -> AppState {
                 sub("电话确认心血管与胃肠镜专科号源", false),
             ],
         ),
-        seed_item("预约周末汽车*年检与常规保养*", at(now, 1, 9, 0), false, false, Vec::new()),
-        seed_item("本月末交纳~下季度物业费~与停车费", at(now, 8, 12, 0), false, false, Vec::new()),
-        seed_item("整理书房闲置数码产品 (待定)", None, false, false, Vec::new()),
+        seed_item(
+            "预约周末汽车*年检与常规保养*",
+            at(now, 1, 9, 0),
+            false,
+            false,
+            Vec::new(),
+        ),
+        seed_item(
+            "本月末交纳~下季度物业费~与停车费",
+            at(now, 8, 12, 0),
+            false,
+            false,
+            Vec::new(),
+        ),
+        seed_item(
+            "整理书房闲置数码产品 (待定)",
+            None,
+            false,
+            false,
+            Vec::new(),
+        ),
     ];
 
     let mut timeline = Category::new(CategoryType::Timeline, "日程时间轴", 2);
@@ -332,7 +370,8 @@ mod tests {
 
     /// 每个测试一个独立目录，避免并行执行时互相干扰。
     fn scratch_dir(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("zen_sticky_test_{tag}_{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("zen_sticky_test_{tag}_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -400,11 +439,18 @@ mod tests {
     #[test]
     fn seed_uses_absolute_time_not_relative_words() {
         let state = get_seed_state(now());
-        let all: Vec<&TodoItem> = state.categories.iter().flat_map(|c| &c.todo_items).collect();
+        let all: Vec<&TodoItem> = state
+            .categories
+            .iter()
+            .flat_map(|c| &c.todo_items)
+            .collect();
         assert_eq!(all.len(), 10);
         let json = serde_json::to_string(&state).unwrap();
         for word in ["today", "tomorrow", "yesterday", "weekend", "overdue"] {
-            assert!(!json.contains(word), "种子数据里不该出现相对词 {word}：{json}");
+            assert!(
+                !json.contains(word),
+                "种子数据里不该出现相对词 {word}：{json}"
+            );
         }
         assert!(json.contains("\"due_at\":\"2026-08-21T18:00\""), "{json}");
     }
@@ -414,17 +460,27 @@ mod tests {
         let n = now();
         let work = &get_seed_state(n).categories[0];
         assert_eq!(classify(work.todo_items[1].due_at, false, n), Bucket::Today);
-        assert_eq!(classify(work.todo_items[2].due_at, false, n), Bucket::Tomorrow);
+        assert_eq!(
+            classify(work.todo_items[2].due_at, false, n),
+            Bucket::Tomorrow
+        );
         let done = &work.todo_items[3];
         assert!(done.completed);
         assert_ne!(classify(done.due_at, done.completed, n), Bucket::Overdue);
-        assert_eq!(classify(work.todo_items[5].due_at, false, n), Bucket::Someday);
+        assert_eq!(
+            classify(work.todo_items[5].due_at, false, n),
+            Bucket::Someday
+        );
     }
 
     #[test]
     fn seed_ships_no_default_pin() {
         let state = get_seed_state(now());
-        let secret = state.categories.iter().find(|c| c.cat_type == CategoryType::Secret).unwrap();
+        let secret = state
+            .categories
+            .iter()
+            .find(|c| c.cat_type == CategoryType::Secret)
+            .unwrap();
         assert!(!secret.has_pin(), "私密分类不应预置 PIN");
         let json = serde_json::to_string(&state).unwrap();
         assert!(!json.contains("1234"));
@@ -446,7 +502,10 @@ mod tests {
         assert!(raw.contains("zen_sticky_backup"));
         let back = import_backup(&raw, n).unwrap();
         assert_eq!(back.categories.len(), state.categories.len());
-        assert_eq!(back.categories[0].todo_items[0].due_at, state.categories[0].todo_items[0].due_at);
+        assert_eq!(
+            back.categories[0].todo_items[0].due_at,
+            state.categories[0].todo_items[0].due_at
+        );
         assert_eq!(back.categories[0].todo_items[0].subtasks.len(), 3);
     }
 
@@ -530,7 +589,11 @@ mod tests {
             "v3 信封的往返必须逐字段无损"
         );
 
-        let counts: Vec<usize> = second.categories.iter().map(|c| c.todo_items.len()).collect();
+        let counts: Vec<usize> = second
+            .categories
+            .iter()
+            .map(|c| c.todo_items.len())
+            .collect();
         assert_eq!(counts, vec![3, 0, 0]);
         let work = &second.categories[0];
         assert_eq!(

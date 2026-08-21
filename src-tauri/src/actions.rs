@@ -6,7 +6,10 @@ use chrono::NaiveDateTime;
 
 pub fn locate(state: &AppState, id: &str) -> Option<(usize, usize)> {
     state.categories.iter().enumerate().find_map(|(ci, cat)| {
-        cat.todo_items.iter().position(|i| i.id == id).map(|ii| (ci, ii))
+        cat.todo_items
+            .iter()
+            .position(|i| i.id == id)
+            .map(|ii| (ci, ii))
     })
 }
 
@@ -159,7 +162,11 @@ pub fn toggle_subtasks_collapsed(state: &mut AppState, id: &str) -> bool {
 
 pub fn add_subtask(state: &mut AppState, id: &str) -> Option<String> {
     let item = find_mut(state, id)?;
-    let st = Subtask { id: new_id("st"), text: "子任务步骤".to_string(), completed: false };
+    let st = Subtask {
+        id: new_id("st"),
+        text: "子任务步骤".to_string(),
+        completed: false,
+    };
     let st_id = st.id.clone();
     item.subtasks_collapsed = false;
     item.subtasks.push(st);
@@ -338,7 +345,11 @@ pub fn add_timeline_item(
     Some(id)
 }
 
-pub fn due_soon(state: &AppState, now: NaiveDateTime, window_minutes: i64) -> Vec<(String, String)> {
+pub fn due_soon(
+    state: &AppState,
+    now: NaiveDateTime,
+    window_minutes: i64,
+) -> Vec<(String, String)> {
     let horizon = now + chrono::Duration::minutes(window_minutes);
     state
         .categories
@@ -352,7 +363,10 @@ pub fn due_soon(state: &AppState, now: NaiveDateTime, window_minutes: i64) -> Ve
 }
 
 pub fn memo_char_count(state: &AppState) -> usize {
-    state.active().map(|c| c.visible_memo().chars().count()).unwrap_or(0)
+    state
+        .active()
+        .map(|c| c.visible_memo().chars().count())
+        .unwrap_or(0)
 }
 
 #[cfg(test)]
@@ -385,7 +399,10 @@ mod tests {
 
         let mut secret = Category::new(CategoryType::Secret, "私密", 6);
         secret.id = "c-secret".to_string();
-        secret.todo_items = vec![TodoItem::new("机密日程", parse_flexible("2026-08-21T20:00"))];
+        secret.todo_items = vec![TodoItem::new(
+            "机密日程",
+            parse_flexible("2026-08-21T20:00"),
+        )];
         secret.todo_items[0].id = "t-secret".to_string();
 
         AppState {
@@ -423,7 +440,11 @@ mod tests {
     fn reorder_moves_instead_of_swapping() {
         let mut s = fixture();
         assert!(reorder_todo(&mut s, "t0", "t2"));
-        let ids: Vec<&str> = s.categories[0].todo_items.iter().map(|i| i.id.as_str()).collect();
+        let ids: Vec<&str> = s.categories[0]
+            .todo_items
+            .iter()
+            .map(|i| i.id.as_str())
+            .collect();
         assert_eq!(ids, vec!["t1", "t2", "t0"]);
         assert!(!reorder_todo(&mut s, "t0", "t3"));
         assert!(!reorder_todo(&mut s, "t0", "t0"));
@@ -434,7 +455,11 @@ mod tests {
         let mut s = fixture();
         assert!(!move_todo(&mut s, "t0", -1));
         assert!(move_todo(&mut s, "t0", 1));
-        let ids: Vec<&str> = s.categories[0].todo_items.iter().map(|i| i.id.as_str()).collect();
+        let ids: Vec<&str> = s.categories[0]
+            .todo_items
+            .iter()
+            .map(|i| i.id.as_str())
+            .collect();
         assert_eq!(ids, vec!["t1", "t0", "t2"]);
         assert!(!move_todo(&mut s, "t2", 1));
     }
@@ -443,8 +468,10 @@ mod tests {
     fn the_timeline_never_shows_secret_category_items() {
         let s = fixture();
         let entries = timeline_entries(&s, now(), "all", Period::All);
-        let ids: Vec<&str> =
-            entries.iter().map(|e| s.categories[e.cat].todo_items[e.item].id.as_str()).collect();
+        let ids: Vec<&str> = entries
+            .iter()
+            .map(|e| s.categories[e.cat].todo_items[e.item].id.as_str())
+            .collect();
         assert!(!ids.contains(&"t-secret"));
         assert_eq!(ids.len(), 4);
         assert_eq!(ids[0], "t3");
@@ -462,7 +489,10 @@ mod tests {
         assert_eq!(today.len(), 2);
         let someday = timeline_entries(&s, now(), "all", Period::Someday);
         assert_eq!(someday.len(), 1);
-        assert_eq!(s.categories[someday[0].cat].todo_items[someday[0].item].id, "t2");
+        assert_eq!(
+            s.categories[someday[0].cat].todo_items[someday[0].item].id,
+            "t2"
+        );
     }
 
     #[test]
@@ -470,8 +500,10 @@ mod tests {
         let mut s = fixture();
         assert!(toggle_todo(&mut s, "t3"));
         let entries = timeline_entries(&s, now(), "all", Period::All);
-        let ids: Vec<&str> =
-            entries.iter().map(|e| s.categories[e.cat].todo_items[e.item].id.as_str()).collect();
+        let ids: Vec<&str> = entries
+            .iter()
+            .map(|e| s.categories[e.cat].todo_items[e.item].id.as_str())
+            .collect();
         assert_eq!(ids.last(), Some(&"t3"));
     }
 

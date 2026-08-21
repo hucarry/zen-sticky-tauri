@@ -243,7 +243,12 @@ fn floor_boundary(text: &str, mut i: usize) -> usize {
     i
 }
 
-pub fn apply_format(text: &str, sel_start: usize, sel_end: usize, f: Format) -> (String, usize, usize) {
+pub fn apply_format(
+    text: &str,
+    sel_start: usize,
+    sel_end: usize,
+    f: Format,
+) -> (String, usize, usize) {
     let a = floor_boundary(text, sel_start.min(sel_end));
     let b = floor_boundary(text, sel_start.max(sel_end));
 
@@ -270,7 +275,11 @@ pub fn apply_format(text: &str, sel_start: usize, sel_end: usize, f: Format) -> 
 }
 
 fn apply_line_prefix(text: &str, a: usize, b: usize, prefix: &str) -> (String, usize, usize) {
-    let b = if b > a && text[..b].ends_with('\n') { b - 1 } else { b };
+    let b = if b > a && text[..b].ends_with('\n') {
+        b - 1
+    } else {
+        b
+    };
 
     let line_start = text[..a].rfind('\n').map(|i| i + 1).unwrap_or(0);
     let line_end = text[b..].find('\n').map(|i| b + i).unwrap_or(text.len());
@@ -279,7 +288,9 @@ fn apply_line_prefix(text: &str, a: usize, b: usize, prefix: &str) -> (String, u
     let mut lines: Vec<String> = Vec::new();
     let non_empty: Vec<&str> = block.lines().filter(|l| !l.trim().is_empty()).collect();
     let all_marked = !non_empty.is_empty()
-        && non_empty.iter().all(|l| l.trim_start().starts_with(prefix.trim_end()));
+        && non_empty
+            .iter()
+            .all(|l| l.trim_start().starts_with(prefix.trim_end()));
 
     for line in block.lines() {
         if line.trim().is_empty() {
@@ -412,14 +423,19 @@ mod tests {
         let md = "```\n# 不是标题\n---\n```\n后面";
         let blocks = split_blocks(md);
         assert_eq!(blocks.len(), 2);
-        assert!(matches!(&blocks[0], Block::Body(b) if b.contains("# 不是标题") && b.contains("---")));
+        assert!(
+            matches!(&blocks[0], Block::Body(b) if b.contains("# 不是标题") && b.contains("---"))
+        );
         assert_eq!(blocks[1], Block::Body("后面".into()));
     }
 
     #[test]
     fn seven_hashes_is_not_a_heading() {
         assert_eq!(split_blocks("####### 七个").len(), 1);
-        assert_eq!(split_blocks("#没空格").first(), Some(&Block::Body("#没空格".into())));
+        assert_eq!(
+            split_blocks("#没空格").first(),
+            Some(&Block::Body("#没空格".into()))
+        );
     }
 
     #[test]

@@ -7,8 +7,8 @@ pub mod migrate;
 pub mod models;
 pub mod storage;
 
-use commands::AppStateWrapper;
 use chrono::Local;
+use commands::AppStateWrapper;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {

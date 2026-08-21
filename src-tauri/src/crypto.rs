@@ -203,6 +203,9 @@ mod tests {
             nonce: String::new(),
             ciphertext: String::new(),
         };
-        assert!(matches!(open("1234", &sealed), Err(CryptoError::Corrupted(_))));
+        assert!(matches!(
+            open("1234", &sealed),
+            Err(CryptoError::Corrupted(_))
+        ));
     }
 }

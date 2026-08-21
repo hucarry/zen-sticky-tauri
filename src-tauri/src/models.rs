@@ -316,7 +316,11 @@ impl AppState {
 }
 
 pub fn new_id(prefix: &str) -> String {
-    format!("{}-{}", prefix, &uuid::Uuid::new_v4().simple().to_string()[..8])
+    format!(
+        "{}-{}",
+        prefix,
+        &uuid::Uuid::new_v4().simple().to_string()[..8]
+    )
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -331,13 +335,69 @@ pub struct PaletteDef {
 }
 
 pub const PALETTES: &[PaletteDef] = &[
-    PaletteDef { id: "pure_white",  name: "极简白", tab_color: "#94a3b8", bg: "#ffffff", border: "#e2e8f0", text: "#1e293b", is_dark: false },
-    PaletteDef { id: "warm_paper",  name: "暖阳纸", tab_color: "#fbbf24", bg: "#fffdf5", border: "#fef3c7", text: "#451a03", is_dark: false },
-    PaletteDef { id: "ice_blue",    name: "静谧蓝", tab_color: "#60a5fa", bg: "#f4f8ff", border: "#dbeafe", text: "#1e3a8a", is_dark: false },
-    PaletteDef { id: "mint_green",  name: "浅薄荷", tab_color: "#34d399", bg: "#f2fcf6", border: "#d1fae5", text: "#064e3b", is_dark: false },
-    PaletteDef { id: "lavender",    name: "浅薰紫", tab_color: "#a78bfa", bg: "#f8f5ff", border: "#ede9fe", text: "#3b0764", is_dark: false },
-    PaletteDef { id: "dark_zen",    name: "暗夜黑", tab_color: "#475569", bg: "#1e293b", border: "#334155", text: "#f8fafc", is_dark: true },
-    PaletteDef { id: "rose_secret", name: "隐私红", tab_color: "#f43f5e", bg: "#fff7f8", border: "#fecdd3", text: "#881337", is_dark: false },
+    PaletteDef {
+        id: "pure_white",
+        name: "极简白",
+        tab_color: "#94a3b8",
+        bg: "#ffffff",
+        border: "#e2e8f0",
+        text: "#1e293b",
+        is_dark: false,
+    },
+    PaletteDef {
+        id: "warm_paper",
+        name: "暖阳纸",
+        tab_color: "#fbbf24",
+        bg: "#fffdf5",
+        border: "#fef3c7",
+        text: "#451a03",
+        is_dark: false,
+    },
+    PaletteDef {
+        id: "ice_blue",
+        name: "静谧蓝",
+        tab_color: "#60a5fa",
+        bg: "#f4f8ff",
+        border: "#dbeafe",
+        text: "#1e3a8a",
+        is_dark: false,
+    },
+    PaletteDef {
+        id: "mint_green",
+        name: "浅薄荷",
+        tab_color: "#34d399",
+        bg: "#f2fcf6",
+        border: "#d1fae5",
+        text: "#064e3b",
+        is_dark: false,
+    },
+    PaletteDef {
+        id: "lavender",
+        name: "浅薰紫",
+        tab_color: "#a78bfa",
+        bg: "#f8f5ff",
+        border: "#ede9fe",
+        text: "#3b0764",
+        is_dark: false,
+    },
+    PaletteDef {
+        id: "dark_zen",
+        name: "暗夜黑",
+        tab_color: "#475569",
+        bg: "#1e293b",
+        border: "#334155",
+        text: "#f8fafc",
+        is_dark: true,
+    },
+    PaletteDef {
+        id: "rose_secret",
+        name: "隐私红",
+        tab_color: "#f43f5e",
+        bg: "#fff7f8",
+        border: "#fecdd3",
+        text: "#881337",
+        is_dark: false,
+    },
 ];
 
 pub const DEFAULT_THEME_INDEX: usize = 4;
@@ -484,7 +544,10 @@ mod tests {
         state.categories.push(cat);
 
         let wire = state.for_ipc();
-        assert!(wire.categories[0].secret.is_none(), "信封不该出现在 IPC 载荷里");
+        assert!(
+            wire.categories[0].secret.is_none(),
+            "信封不该出现在 IPC 载荷里"
+        );
         assert!(wire.categories[0].pin_is_set, "但前端仍需知道已设过 PIN");
 
         let json = serde_json::to_string(&wire).unwrap();
@@ -516,8 +579,12 @@ mod tests {
         };
         state.clamp_active();
         assert_eq!(state.active_index, 0);
-        state.categories.push(Category::new(CategoryType::Todo, "a", 0));
-        state.categories.push(Category::new(CategoryType::Todo, "b", 0));
+        state
+            .categories
+            .push(Category::new(CategoryType::Todo, "a", 0));
+        state
+            .categories
+            .push(Category::new(CategoryType::Todo, "b", 0));
         state.active_index = 9;
         state.clamp_active();
         assert_eq!(state.active_index, 1);

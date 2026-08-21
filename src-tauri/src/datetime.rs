@@ -92,14 +92,19 @@ pub fn start_of_week_date(d: NaiveDate) -> NaiveDate {
 }
 
 pub fn last_day_of_month(year: i32, month: u32) -> NaiveDate {
-    let (ny, nm) = if month == 12 { (year + 1, 1) } else { (year, month + 1) };
+    let (ny, nm) = if month == 12 {
+        (year + 1, 1)
+    } else {
+        (year, month + 1)
+    };
     NaiveDate::from_ymd_opt(ny, nm, 1)
         .and_then(|d| d.pred_opt())
         .unwrap_or_else(|| NaiveDate::from_ymd_opt(year, month, 28).expect("每个月都有 28 日"))
 }
 
 fn end_of_day(d: NaiveDate) -> NaiveDateTime {
-    d.and_hms_milli_opt(23, 59, 59, 999).expect("23:59:59.999 恒有效")
+    d.and_hms_milli_opt(23, 59, 59, 999)
+        .expect("23:59:59.999 恒有效")
 }
 
 fn start_of_day(d: NaiveDate) -> NaiveDateTime {
@@ -218,7 +223,9 @@ impl Bucket {
 }
 
 pub fn classify(due: Option<NaiveDateTime>, completed: bool, now: NaiveDateTime) -> Bucket {
-    let Some(due) = due else { return Bucket::Someday };
+    let Some(due) = due else {
+        return Bucket::Someday;
+    };
     if !completed && due < now {
         return Bucket::Overdue;
     }
@@ -262,14 +269,46 @@ pub fn presets(now: NaiveDateTime) -> Vec<Preset> {
     let next_month_first = month_last + Duration::days(1);
 
     vec![
-        Preset { label: "今天", due: Some(at(today, 18, 0)), color: "#3b82f6" },
-        Preset { label: "明天", due: Some(at(today + Duration::days(1), 18, 0)), color: "#3b82f6" },
-        Preset { label: "后天", due: Some(at(today + Duration::days(2), 18, 0)), color: "#3b82f6" },
-        Preset { label: "本周", due: Some(at(sunday, 18, 0)), color: "#8b5cf6" },
-        Preset { label: "下周", due: Some(at(next_monday, 9, 0)), color: "#8b5cf6" },
-        Preset { label: "本月", due: Some(at(month_last, 18, 0)), color: "#f59e0b" },
-        Preset { label: "下月", due: Some(at(next_month_first, 9, 0)), color: "#f59e0b" },
-        Preset { label: "待定", due: None, color: "#f43f5e" },
+        Preset {
+            label: "今天",
+            due: Some(at(today, 18, 0)),
+            color: "#3b82f6",
+        },
+        Preset {
+            label: "明天",
+            due: Some(at(today + Duration::days(1), 18, 0)),
+            color: "#3b82f6",
+        },
+        Preset {
+            label: "后天",
+            due: Some(at(today + Duration::days(2), 18, 0)),
+            color: "#3b82f6",
+        },
+        Preset {
+            label: "本周",
+            due: Some(at(sunday, 18, 0)),
+            color: "#8b5cf6",
+        },
+        Preset {
+            label: "下周",
+            due: Some(at(next_monday, 9, 0)),
+            color: "#8b5cf6",
+        },
+        Preset {
+            label: "本月",
+            due: Some(at(month_last, 18, 0)),
+            color: "#f59e0b",
+        },
+        Preset {
+            label: "下月",
+            due: Some(at(next_month_first, 9, 0)),
+            color: "#f59e0b",
+        },
+        Preset {
+            label: "待定",
+            due: None,
+            color: "#f43f5e",
+        },
     ]
 }
 
@@ -277,12 +316,36 @@ pub fn picker_presets(now: NaiveDateTime) -> Vec<Preset> {
     let today = now.date();
     let week_start = start_of_week_date(today);
     vec![
-        Preset { label: "今日 18:00", due: Some(at(today, 18, 0)), color: "#3b82f6" },
-        Preset { label: "明日 09:00", due: Some(at(today + Duration::days(1), 9, 0)), color: "#3b82f6" },
-        Preset { label: "明日 18:00", due: Some(at(today + Duration::days(1), 18, 0)), color: "#3b82f6" },
-        Preset { label: "本周五 18:00", due: Some(at(week_start + Duration::days(4), 18, 0)), color: "#8b5cf6" },
-        Preset { label: "下周一 09:00", due: Some(at(week_start + Duration::days(7), 9, 0)), color: "#8b5cf6" },
-        Preset { label: "本周六 10:00", due: Some(at(week_start + Duration::days(5), 10, 0)), color: "#10b981" },
+        Preset {
+            label: "今日 18:00",
+            due: Some(at(today, 18, 0)),
+            color: "#3b82f6",
+        },
+        Preset {
+            label: "明日 09:00",
+            due: Some(at(today + Duration::days(1), 9, 0)),
+            color: "#3b82f6",
+        },
+        Preset {
+            label: "明日 18:00",
+            due: Some(at(today + Duration::days(1), 18, 0)),
+            color: "#3b82f6",
+        },
+        Preset {
+            label: "本周五 18:00",
+            due: Some(at(week_start + Duration::days(4), 18, 0)),
+            color: "#8b5cf6",
+        },
+        Preset {
+            label: "下周一 09:00",
+            due: Some(at(week_start + Duration::days(7), 9, 0)),
+            color: "#8b5cf6",
+        },
+        Preset {
+            label: "本周六 10:00",
+            due: Some(at(week_start + Duration::days(5), 10, 0)),
+            color: "#10b981",
+        },
     ]
 }
 
@@ -360,8 +423,13 @@ impl Period {
         }
     }
 
-    pub const ALL: [Period; 5] =
-        [Period::All, Period::Day, Period::Week, Period::Month, Period::Someday];
+    pub const ALL: [Period; 5] = [
+        Period::All,
+        Period::Day,
+        Period::Week,
+        Period::Month,
+        Period::Someday,
+    ];
 
     pub fn matches(self, due: Option<NaiveDateTime>, bounds: &Bounds) -> bool {
         match (self, due) {
@@ -396,11 +464,26 @@ mod tests {
     #[test]
     fn legacy_relative_words_resolve_against_base_date() {
         let base = NaiveDate::from_ymd_opt(2026, 8, 21).unwrap();
-        assert_eq!(parse_legacy_relative("today 18:00", base), Some(dt("2026-08-21T18:00")));
-        assert_eq!(parse_legacy_relative("tomorrow 10:00", base), Some(dt("2026-08-22T10:00")));
-        assert_eq!(parse_legacy_relative("yesterday 12:30", base), Some(dt("2026-08-20T12:30")));
-        assert_eq!(parse_legacy_relative("weekend 09:00", base), Some(dt("2026-08-22T09:00")));
-        assert_eq!(parse_legacy_relative("today", base), Some(dt("2026-08-21T18:00")));
+        assert_eq!(
+            parse_legacy_relative("today 18:00", base),
+            Some(dt("2026-08-21T18:00"))
+        );
+        assert_eq!(
+            parse_legacy_relative("tomorrow 10:00", base),
+            Some(dt("2026-08-22T10:00"))
+        );
+        assert_eq!(
+            parse_legacy_relative("yesterday 12:30", base),
+            Some(dt("2026-08-20T12:30"))
+        );
+        assert_eq!(
+            parse_legacy_relative("weekend 09:00", base),
+            Some(dt("2026-08-22T09:00"))
+        );
+        assert_eq!(
+            parse_legacy_relative("today", base),
+            Some(dt("2026-08-21T18:00"))
+        );
         assert_eq!(parse_legacy_relative("", base), None);
         assert_eq!(parse_legacy_relative("下周开会", base), None);
     }
@@ -415,12 +498,18 @@ mod tests {
     #[test]
     fn week_starts_on_monday_everywhere() {
         let sunday = NaiveDate::from_ymd_opt(2026, 8, 23).unwrap();
-        assert_eq!(start_of_week_date(sunday), NaiveDate::from_ymd_opt(2026, 8, 17).unwrap());
+        assert_eq!(
+            start_of_week_date(sunday),
+            NaiveDate::from_ymd_opt(2026, 8, 17).unwrap()
+        );
         let monday = NaiveDate::from_ymd_opt(2026, 8, 17).unwrap();
         assert_eq!(start_of_week_date(monday), monday);
 
         let b = Bounds::new(dt("2026-08-23T12:00"));
-        assert_eq!(b.start_of_week.date(), NaiveDate::from_ymd_opt(2026, 8, 17).unwrap());
+        assert_eq!(
+            b.start_of_week.date(),
+            NaiveDate::from_ymd_opt(2026, 8, 17).unwrap()
+        );
         assert_eq!(b.end_of_week.date(), sunday);
     }
 
@@ -428,7 +517,10 @@ mod tests {
     fn last_day_of_month_handles_leap_years() {
         assert_eq!(last_day_of_month(2024, 2).day(), 29);
         assert_eq!(last_day_of_month(2026, 2).day(), 28);
-        assert_eq!(last_day_of_month(2026, 12), NaiveDate::from_ymd_opt(2026, 12, 31).unwrap());
+        assert_eq!(
+            last_day_of_month(2026, 12),
+            NaiveDate::from_ymd_opt(2026, 12, 31).unwrap()
+        );
     }
 
     #[test]
@@ -438,7 +530,10 @@ mod tests {
         assert_eq!(format_smart(dt("2026-08-22T09:30"), now), "明日 09:30");
         assert_eq!(format_smart(dt("2026-08-20T12:30"), now), "昨日 12:30");
         assert_eq!(format_smart(dt("2026-11-03T08:05"), now), "11月3日 08:05");
-        assert_eq!(format_smart(dt("2027-01-02T08:05"), now), "2027-01-02 08:05");
+        assert_eq!(
+            format_smart(dt("2027-01-02T08:05"), now),
+            "2027-01-02 08:05"
+        );
     }
 
     #[test]
@@ -453,14 +548,32 @@ mod tests {
     #[test]
     fn classify_walks_the_eight_buckets() {
         let now = dt("2026-08-21T12:00");
-        assert_eq!(classify(Some(dt("2026-08-21T18:00")), false, now), Bucket::Today);
-        assert_eq!(classify(Some(dt("2026-08-22T18:00")), false, now), Bucket::Tomorrow);
-        assert_eq!(classify(Some(dt("2026-08-23T18:00")), false, now), Bucket::DayAfter);
-        assert_eq!(classify(Some(dt("2026-08-28T18:00")), false, now), Bucket::ThisMonth);
-        assert_eq!(classify(Some(dt("2026-09-10T18:00")), false, now), Bucket::Later);
+        assert_eq!(
+            classify(Some(dt("2026-08-21T18:00")), false, now),
+            Bucket::Today
+        );
+        assert_eq!(
+            classify(Some(dt("2026-08-22T18:00")), false, now),
+            Bucket::Tomorrow
+        );
+        assert_eq!(
+            classify(Some(dt("2026-08-23T18:00")), false, now),
+            Bucket::DayAfter
+        );
+        assert_eq!(
+            classify(Some(dt("2026-08-28T18:00")), false, now),
+            Bucket::ThisMonth
+        );
+        assert_eq!(
+            classify(Some(dt("2026-09-10T18:00")), false, now),
+            Bucket::Later
+        );
 
         let mon = dt("2026-08-17T09:00");
-        assert_eq!(classify(Some(dt("2026-08-21T18:00")), false, mon), Bucket::ThisWeek);
+        assert_eq!(
+            classify(Some(dt("2026-08-21T18:00")), false, mon),
+            Bucket::ThisWeek
+        );
     }
 
     #[test]
