@@ -81,8 +81,7 @@ zen-sticky-tauri/
 │   │   ├── TimePickerModal.vue     # 日期时间选择器抽屉/弹窗
 │   │   └── ToastContainer.vue      # 全局轻提示组件
 │   ├── styles/                     # 样式定义
-│   │   ├── theme.css               # 主题变量与动态样式
-│   │   └── styles.css              # 全局原子类与拟物化质感样式
+│   │   └── theme.css               # 全局重置、字体、滚动条与主题 CSS 变量
 │   ├── types/
 │   │   └── index.ts                # 前后端通信 TypeScript 契约模型
 │   ├── App.vue                     # 应用入口主组件
