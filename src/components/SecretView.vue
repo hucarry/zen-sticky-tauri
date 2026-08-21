@@ -1,7 +1,45 @@
 <template>
   <section class="secret-panel">
+    <!-- 首次设置 PIN：secret 信封还不存在，此前这个状态被误当成"已加密的锁屏" -->
+    <div v-if="!hasPin" class="lock-screen">
+      <div class="lock-icon-box">
+        <ShieldCheck :size="32" class="lock-icon" />
+      </div>
+      <h3 class="lock-title">设置私密便签 PIN</h3>
+      <p class="lock-desc">首次使用需设定一个 PIN，之后内容仅能凭此 PIN 打开</p>
+
+      <div class="pin-setup-group">
+        <input
+          v-model="newPin"
+          type="password"
+          :placeholder="`设置 PIN 码（至少 ${MIN_PIN_LEN} 位）`"
+          class="pin-input"
+          aria-label="设置 PIN 码"
+          @keydown.enter="handleSetup"
+        />
+        <input
+          v-model="confirmPin"
+          type="password"
+          placeholder="再次输入以确认"
+          class="pin-input"
+          aria-label="确认 PIN 码"
+          @keydown.enter="handleSetup"
+        />
+        <button class="unlock-btn setup-btn" @click="handleSetup">
+          <ShieldCheck :size="14" aria-hidden="true" />
+          <span>启用加密</span>
+        </button>
+      </div>
+
+      <p class="pin-warning">PIN 不会被保存在任何地方，遗失后内容无法恢复。</p>
+
+      <div v-if="setupError || errorMsg" class="error-msg" role="alert">
+        {{ setupError || errorMsg }}
+      </div>
+    </div>
+
     <!-- 锁屏状态 -->
-    <div v-if="!isUnlocked" class="lock-screen">
+    <div v-else-if="!isUnlocked" class="lock-screen">
       <div class="lock-icon-box">
         <Lock :size="32" class="lock-icon" />
       </div>
@@ -14,15 +52,16 @@
           type="password"
           placeholder="请输入解锁 PIN 码..."
           class="pin-input"
+          aria-label="解锁 PIN 码"
           @keydown.enter="handleUnlock"
         />
         <button class="unlock-btn" @click="handleUnlock">
-          <KeyRound :size="14" />
+          <KeyRound :size="14" aria-hidden="true" />
           <span>解锁</span>
         </button>
       </div>
 
-      <div v-if="errorMsg" class="error-msg">
+      <div v-if="errorMsg" class="error-msg" role="alert">
         {{ errorMsg }}
       </div>
     </div>
@@ -52,21 +91,29 @@
 
 <script setup lang="ts">
 import { ref, watch } from 'vue';
-import { Lock, Unlock, KeyRound } from 'lucide-vue-next';
+import { Lock, Unlock, KeyRound, ShieldCheck } from 'lucide-vue-next';
+
+/// 与后端 crypto::MIN_PIN_LEN 保持一致；后端仍会独立校验，这里只是即时反馈。
+const MIN_PIN_LEN = 6;
 
 const props = defineProps<{
   isUnlocked: boolean;
+  hasPin: boolean;
   unlockedText?: string;
   errorMsg?: string;
 }>();
 
 const emit = defineEmits<{
   (e: 'unlock', pin: string): void;
+  (e: 'setup-pin', pin: string): void;
   (e: 'lock-now'): void;
   (e: 'update-secret-text', text: string): void;
 }>();
 
 const pin = ref('');
+const newPin = ref('');
+const confirmPin = ref('');
+const setupError = ref('');
 const plainText = ref(props.unlockedText || '');
 
 watch(
@@ -85,10 +132,33 @@ watch(
   }
 );
 
+watch(
+  () => props.hasPin,
+  () => {
+    newPin.value = '';
+    confirmPin.value = '';
+    setupError.value = '';
+  }
+);
+
 function handleUnlock() {
   if (pin.value.trim()) {
     emit('unlock', pin.value.trim());
   }
+}
+
+function handleSetup() {
+  const candidate = newPin.value.trim();
+  if (candidate.length < MIN_PIN_LEN) {
+    setupError.value = `PIN 至少需要 ${MIN_PIN_LEN} 位`;
+    return;
+  }
+  if (candidate !== confirmPin.value.trim()) {
+    setupError.value = '两次输入的 PIN 不一致';
+    return;
+  }
+  setupError.value = '';
+  emit('setup-pin', candidate);
 }
 
 function handleTextInput() {
@@ -148,6 +218,31 @@ function handleTextInput() {
   margin-top: 6px;
   width: 100%;
   max-width: 220px;
+}
+
+/* 首次设置需要两栏输入 + 一个按钮，横排会挤，改成纵向堆叠 */
+.pin-setup-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  width: 100%;
+  max-width: 220px;
+}
+
+.setup-btn {
+  justify-content: center;
+  height: 30px;
+  background: var(--accent-emerald);
+}
+
+.pin-warning {
+  margin-top: 8px;
+  max-width: 220px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--text-muted);
 }
 
 .pin-input {

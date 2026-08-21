@@ -12,6 +12,15 @@
 
   --radius-card: 12px;
   --radius-pill: 9999px;
+  --radius-sm: 5px;
+
+  /* 卡片/悬停底色：随主题明暗由 App.vue 的 syncPaletteVars 覆盖 */
+  --bg-card: rgba(255, 255, 255, 0.85);
+  --bg-hover: rgba(0, 0, 0, 0.04);
+
+  /* 语义强调色，不随主题变化 */
+  --accent-rose: #f43f5e;
+  --accent-emerald: #10b981;
 }
 
 * {

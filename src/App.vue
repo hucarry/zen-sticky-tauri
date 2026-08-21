@@ -87,9 +87,11 @@
         <SecretView
           v-else-if="currentCategory?.cat_type === 'secret'"
           :is-unlocked="currentCategory.unlocked_text !== undefined"
+          :has-pin="currentCategory.secret !== null"
           :unlocked-text="currentCategory.unlocked_text"
           :error-msg="secretError"
           @unlock="handleUnlockSecret"
+          @setup-pin="handleSetupSecretPin"
           @lock-now="handleLockSecret"
           @update-secret-text="handleUpdateSecretText"
         />
@@ -164,7 +166,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import HeaderBar from './components/HeaderBar.vue';
 import SidebarTabs from './components/SidebarTabs.vue';
@@ -224,6 +226,26 @@ const activePalette = computed<PaletteDef>(() => {
   }
   return palettes.value[cat.theme_index % palettes.value.length];
 });
+
+// 主题此前只以 inline style 作用在 #sticky-note 的 bg/border/color 上，theme.css 里的
+// CSS 变量从不跟着变 —— 切到深色配色时子组件文字仍是浅色主题的 #1e293b，深色叠深色。
+// 这里把当前配色同步成 CSS 变量，顺带让一直没人读的 is_dark 字段真正派上用场。
+function syncPaletteVars(p: PaletteDef) {
+  const root = document.documentElement.style;
+  root.setProperty('--bg-app', p.bg);
+  root.setProperty('--border-color', p.border);
+  root.setProperty('--text-main', p.text || '#1e293b');
+  root.setProperty('--tab-accent', p.tab_color);
+
+  // 卡片与悬停底色是叠在 bg 之上的半透明层，明暗两种主题要用相反的方向：
+  // 浅色主题压暗，深色主题提亮。
+  root.setProperty('--bg-card', p.is_dark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.85)');
+  root.setProperty('--bg-hover', p.is_dark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(0, 0, 0, 0.05)');
+  root.setProperty('--text-muted', p.is_dark ? 'rgba(255, 255, 255, 0.62)' : '#64748b');
+  root.setProperty('--text-light', p.is_dark ? 'rgba(255, 255, 255, 0.40)' : '#94a3b8');
+}
+
+watch(activePalette, syncPaletteVars, { immediate: true });
 
 const footerStats = computed(() => {
   const cat = currentCategory.value;
@@ -372,6 +394,21 @@ async function handleLockSecret() {
   state.value = await api.lockSecret();
   if (currentCategory.value) {
     currentCategory.value.unlocked_text = undefined;
+  }
+}
+
+async function handleSetupSecretPin(pin: string) {
+  try {
+    // 从老版本迁移过来的正文还留在 memo_text 里（迁移不再替用户编默认 PIN）。
+    // 首次设置时把它一并封进密文，否则用户会以为内容丢了。
+    const existing = currentCategory.value?.memo_text || '';
+    state.value = await api.setSecretPin(pin, existing);
+    secretError.value = '';
+    if (currentCategory.value) {
+      currentCategory.value.unlocked_text = existing;
+    }
+  } catch (err) {
+    secretError.value = String(err);
   }
 }
 
@@ -661,7 +698,8 @@ onUnmounted(() => {
 /* 新建分类抽屉 */
 .new-tab-drawer {
   position: absolute;
-  inset-x: 6px;
+  left: 6px;
+  right: 6px;
   bottom: 24px;
   background: #ffffff;
   border: 1px solid rgba(139, 92, 246, 0.3);

@@ -43,7 +43,8 @@ export const api = {
   moveCategory: (index: number, delta: number) => invoke<AppState>('move_category', { index, delta }),
   updateMemo: (text: string) => invoke<AppState>('update_memo', { text }),
   unlockSecret: (pin: string) => invoke<string>('unlock_secret', { pin }),
-  setSecretPin: (pin: string, text: string) => invoke<AppState>('set_secret_pin', { pin, text }),
+  setSecretPin: (pin: string, text: string, oldPin?: string) =>
+    invoke<AppState>('set_secret_pin', { pin, text, oldPin }),
   updateSecretMemo: (text: string) => invoke<void>('update_secret_memo', { text }),
   lockSecret: () => invoke<AppState>('lock_secret'),
   setTimelineScope: (scope: string) => invoke<AppState>('set_timeline_scope', { scope }),

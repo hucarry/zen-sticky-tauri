@@ -129,16 +129,25 @@ function applyFormat(format: string) {
   }, 0);
 }
 
+// 先转义再注入标记，否则 v-html 会执行正文里的任意 HTML。
+// 顺序很关键：& 必须最先替换，否则会二次转义后续生成的实体。
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 const renderedHtml = computed(() => {
-  const raw = localText.value || '';
+  const raw = escapeHtml(localText.value || '');
   return raw
     .replace(/^### (.*$)/gim, '<h3>$1</h3>')
     .replace(/^## (.*$)/gim, '<h2>$1</h2>')
     .replace(/^# (.*$)/gim, '<h1>$1</h1>')
     .replace(/^> (.*$)/gim, '<blockquote>$1</blockquote>')
-    .replace(/\*\*(.*)\*\*/gim, '<b>$1</b>')
-    .replace(/\*(.*)\*/gim, '<i>$1</i>')
-    .replace(/~~(.*)~~/gim, '<s>$1</s>')
+    .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+    .replace(/~~(.+?)~~/g, '<s>$1</s>')
+    .replace(/\*(.+?)\*/g, '<i>$1</i>')
     .replace(/\n/gim, '<br />');
 });
 </script>
