@@ -466,9 +466,12 @@ pub fn get_window_dock_info(window: WebviewWindow) -> Result<DockInfoPayload, St
     let win_size = window.outer_size().map_err(|e| e.to_string())?;
     let scale = monitor.scale_factor();
 
-    let threshold = (35.0 * scale) as i32;
+    // 贴边感应阈值 (65 逻辑像素)
+    let threshold = (65.0 * scale) as i32;
     let right_edge = mon_pos.x + mon_size.width as i32;
-    let is_near_right = (win_pos.x + win_size.width as i32) >= (right_edge - threshold);
+    let win_right = win_pos.x + win_size.width as i32;
+
+    let is_near_right = win_right >= (right_edge - threshold);
     let is_near_left = win_pos.x <= (mon_pos.x + threshold);
 
     let side = if is_near_right {
@@ -509,14 +512,16 @@ pub fn set_window_dock_state(
     let win_size = window.outer_size().map_err(|e| e.to_string())?;
     let scale = monitor.scale_factor();
 
-    // 默认预留 62px 标签宽度露在屏幕边缘内
-    let tab_px = ((tab_width.unwrap_or(62) as f64) * scale) as i32;
+    // 书签栏默认宽度 58px
+    let tab_px = ((tab_width.unwrap_or(58) as f64) * scale) as i32;
 
     if side == "right" {
         let right_edge = mon_pos.x + mon_size.width as i32;
         let target_x = if state == "collapsed" {
+            // 收起状态：窗口整体右移，仅在屏幕右边缘露出一列 58px 的书签标签
             right_edge - tab_px
         } else {
+            // 展开状态：完整窗口滑入屏幕内部贴右
             right_edge - win_size.width as i32
         };
         let _ = window.set_position(tauri::Position::Physical(tauri::PhysicalPosition {
@@ -524,15 +529,28 @@ pub fn set_window_dock_state(
             y: win_pos.y,
         }));
     } else if side == "left" {
-        let target_x = if state == "collapsed" {
-            mon_pos.x - (win_size.width as i32 - tab_px)
+        if state == "collapsed" {
+            // 左侧收起：窗口定位在左边，宽度收窄为标签宽度
+            let _ = window.set_position(tauri::Position::Physical(tauri::PhysicalPosition {
+                x: mon_pos.x,
+                y: win_pos.y,
+            }));
+            let _ = window.set_size(tauri::Size::Physical(tauri::PhysicalSize {
+                width: tab_px as u32,
+                height: win_size.height,
+            }));
         } else {
-            mon_pos.x
-        };
-        let _ = window.set_position(tauri::Position::Physical(tauri::PhysicalPosition {
-            x: target_x,
-            y: win_pos.y,
-        }));
+            // 左侧展开：恢复完整 328px 宽度
+            let full_width = (328.0 * scale) as u32;
+            let _ = window.set_position(tauri::Position::Physical(tauri::PhysicalPosition {
+                x: mon_pos.x,
+                y: win_pos.y,
+            }));
+            let _ = window.set_size(tauri::Size::Physical(tauri::PhysicalSize {
+                width: full_width,
+                height: win_size.height,
+            }));
+        }
     }
 
     Ok(())

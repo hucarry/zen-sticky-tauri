@@ -165,6 +165,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import HeaderBar from './components/HeaderBar.vue';
 import SidebarTabs from './components/SidebarTabs.vue';
 import TodoView from './components/TodoView.vue';
@@ -552,18 +553,38 @@ function handleWindowMouseUp() {
   setTimeout(checkDockPosition, 300);
 }
 
-onMounted(() => {
+let unlistenMoved: (() => void) | null = null;
+let moveDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+onMounted(async () => {
   initData();
   window.addEventListener('keydown', handleKeydown);
   window.addEventListener('mouseup', handleWindowMouseUp);
-  // 延时检测初始位置是否已贴边
-  setTimeout(checkDockPosition, 800);
+
+  try {
+    const win = getCurrentWebviewWindow();
+    if (win) {
+      unlistenMoved = await win.onMoved(() => {
+        if (moveDebounceTimer) clearTimeout(moveDebounceTimer);
+        moveDebounceTimer = setTimeout(() => {
+          checkDockPosition();
+        }, 200);
+      });
+    }
+  } catch (e) {
+    console.warn('onMoved listener failed:', e);
+  }
+
+  // 初始检测贴边
+  setTimeout(checkDockPosition, 600);
 });
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeydown);
   window.removeEventListener('mouseup', handleWindowMouseUp);
+  if (unlistenMoved) unlistenMoved();
   if (collapseTimer) clearTimeout(collapseTimer);
+  if (moveDebounceTimer) clearTimeout(moveDebounceTimer);
 });
 </script>
 
