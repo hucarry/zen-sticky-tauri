@@ -77,12 +77,13 @@ export const api = {
     try {
       const win = getCurrentWebviewWindow();
       if (win) {
-        await win.close();
+        await win.hide();
         return;
       }
     } catch {}
     return invoke<void>('close_window');
   },
+  exitApp: () => invoke<void>('exit_app'),
   minimizeWindow: async () => {
     try {
       const win = getCurrentWebviewWindow();

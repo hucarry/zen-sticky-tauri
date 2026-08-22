@@ -6,6 +6,7 @@ pub mod markup;
 pub mod migrate;
 pub mod models;
 pub mod storage;
+pub mod tray;
 
 use chrono::Local;
 use commands::AppStateWrapper;
@@ -22,6 +23,11 @@ pub fn run() {
     tauri::Builder::default()
         .manage(app_state_wrapper)
         .setup(|app| {
+            // 初始化系统托盘
+            if let Err(err) = tray::setup_tray(app.handle()) {
+                eprintln!("Failed to setup system tray: {err}");
+            }
+
             // 置顶此前只在 toggle_pin 里生效过一次。is_pinned 会被加载回状态、
             // 图钉图标也会显示为激活，但窗口实际不置顶 —— 用户重启后的第一次
             // 点击是在「取消」一个从未生效的置顶。窗口属性得在启动时补上。
@@ -37,6 +43,13 @@ pub fn run() {
                 }
             }
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                // 点击窗口右上角关闭或 Alt+F4 时隐藏至托盘常驻，避免误退出
+                let _ = window.hide();
+                api.prevent_close();
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_initial_data,
@@ -80,6 +93,7 @@ pub fn run() {
             commands::import_backup,
             commands::undo,
             commands::close_window,
+            commands::exit_app,
             commands::minimize_window,
             commands::start_dragging,
             commands::get_window_dock_info,

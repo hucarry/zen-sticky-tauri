@@ -168,6 +168,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import HeaderBar from './components/HeaderBar.vue';
 import SidebarTabs from './components/SidebarTabs.vue';
 import TodoView from './components/TodoView.vue';
@@ -697,6 +698,7 @@ function handleWindowMouseUp() {
 }
 
 let unlistenMoved: (() => void) | null = null;
+let unlistenStateRefreshed: UnlistenFn | null = null;
 let moveDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 let initialDockTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -719,6 +721,17 @@ onMounted(async () => {
     console.warn('onMoved listener failed:', e);
   }
 
+  try {
+    unlistenStateRefreshed = await listen<AppState>('state-refreshed', event => {
+      if (event.payload) {
+        state.value = event.payload;
+        showToast('已同步最新状态');
+      }
+    });
+  } catch (e) {
+    console.warn('state-refreshed listener failed:', e);
+  }
+
   // 初始检测贴边
   initialDockTimer = setTimeout(checkDockPosition, 600);
 });
@@ -727,6 +740,7 @@ onUnmounted(() => {
   window.removeEventListener('keydown', handleKeydown);
   window.removeEventListener('mouseup', handleWindowMouseUp);
   if (unlistenMoved) unlistenMoved();
+  if (unlistenStateRefreshed) unlistenStateRefreshed();
   if (collapseTimer) clearTimeout(collapseTimer);
   if (moveDebounceTimer) clearTimeout(moveDebounceTimer);
   if (mouseUpTimer) clearTimeout(mouseUpTimer);

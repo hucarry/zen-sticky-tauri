@@ -6,7 +6,7 @@ use crate::storage;
 use chrono::Local;
 use serde::Serialize;
 use std::sync::Mutex;
-use tauri::{State, WebviewWindow};
+use tauri::{AppHandle, State, WebviewWindow};
 
 pub struct AppStateWrapper {
     pub state: Mutex<AppState>,
@@ -627,7 +627,12 @@ pub fn undo(app_state: State<'_, AppStateWrapper>) -> Result<AppState, String> {
 
 #[tauri::command]
 pub fn close_window(window: WebviewWindow) {
-    let _ = window.close();
+    let _ = window.hide();
+}
+
+#[tauri::command]
+pub fn exit_app(app: AppHandle) {
+    app.exit(0);
 }
 
 #[tauri::command]
