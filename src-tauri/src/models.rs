@@ -142,6 +142,8 @@ pub struct Category {
     pub cat_type: CategoryType,
     pub name: String,
     #[serde(default)]
+    pub is_hidden: bool,
+    #[serde(default)]
     pub theme_index: usize,
     #[serde(default)]
     pub todo_items: Vec<TodoItem>,
@@ -189,6 +191,7 @@ impl Category {
             id: new_id("cat"),
             cat_type,
             name: name.into(),
+            is_hidden: false,
             theme_index,
             todo_items: Vec::new(),
             is_completed_collapsed: false,

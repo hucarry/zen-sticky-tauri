@@ -1,28 +1,29 @@
 <template>
   <div class="sidebar-tabs-container">
     <div class="sidebar-tabs-scroll zen-scroll">
-      <div
-        v-for="(cat, index) in categories"
-        :key="cat.id"
-        class="zen-tab"
-        :class="{ 'zen-tab-active': index === activeIndex }"
-        :style="{ backgroundColor: getTabColor(cat, index) }"
-        :title="cat.name"
-        @click="$emit('select-category', index)"
-      >
-        <!-- Tab Type Icon -->
-        <span class="zen-tab-icon">
-          <component :is="getCategoryIcon(cat.cat_type)" :size="12" stroke-width="2.5" />
-        </span>
+      <template v-for="(cat, index) in categories" :key="cat.id">
+        <div
+          v-if="!cat.is_hidden"
+          class="zen-tab"
+          :class="{ 'zen-tab-active': index === activeIndex }"
+          :style="{ backgroundColor: getTabColor(cat, index) }"
+          :title="cat.name"
+          @click="$emit('select-category', index)"
+        >
+          <!-- Tab Type Icon -->
+          <span class="zen-tab-icon">
+            <component :is="getCategoryIcon(cat.cat_type)" :size="12" stroke-width="2.5" />
+          </span>
 
-        <!-- Tab Short Text -->
-        <span class="zen-tab-text">{{ getShortName(cat.name) }}</span>
+          <!-- Tab Short Text -->
+          <span class="zen-tab-text">{{ getShortName(cat.name) }}</span>
 
-        <!-- Count Badge -->
-        <span v-if="getCount(cat) > 0" class="zen-tab-badge">
-          {{ getCount(cat) }}
-        </span>
-      </div>
+          <!-- Count Badge -->
+          <span v-if="getCount(cat) > 0" class="zen-tab-badge">
+            {{ getCount(cat) }}
+          </span>
+        </div>
+      </template>
 
       <!-- Add New Tab Button -->
       <button class="zen-tab-add" title="新建便签分类" @click.stop="$emit('open-new-menu')">

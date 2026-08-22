@@ -10,6 +10,7 @@
 
       <div class="pin-setup-group">
         <input
+          ref="newPinInputRef"
           v-model="newPin"
           type="password"
           :placeholder="`设置 PIN 码（至少 ${MIN_PIN_LEN} 位）`"
@@ -48,17 +49,16 @@
 
       <div class="pin-input-group">
         <input
+          ref="pinInputRef"
           v-model="pin"
           type="password"
-          placeholder="请输入解锁 PIN 码..."
+          placeholder="输入 PIN 码自动解锁..."
           class="pin-input"
           aria-label="解锁 PIN 码"
+          autofocus
+          @input="handlePinInput"
           @keydown.enter="handleUnlock"
         />
-        <button class="unlock-btn" @click="handleUnlock">
-          <KeyRound :size="14" aria-hidden="true" />
-          <span>解锁</span>
-        </button>
       </div>
 
       <div v-if="errorMsg" class="error-msg" role="alert">
@@ -80,6 +80,7 @@
       </div>
 
       <textarea
+        ref="secretTextareaRef"
         v-model="plainText"
         class="secret-textarea"
         placeholder="在这里输入受端到端加密保护的私密内容..."
@@ -92,8 +93,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, onUnmounted } from 'vue';
-import { Lock, Unlock, KeyRound, ShieldCheck } from 'lucide-vue-next';
+import { ref, watch, onMounted, onUnmounted, nextTick } from 'vue';
+import { Lock, Unlock, ShieldCheck } from 'lucide-vue-next';
 import { debounce } from '../lib/debounce';
 
 /// 与后端 crypto::MIN_PIN_LEN 保持一致；后端仍会独立校验，这里只是即时反馈。
@@ -119,6 +120,26 @@ const confirmPin = ref('');
 const setupError = ref('');
 const plainText = ref(props.unlockedText || '');
 
+const pinInputRef = ref<HTMLInputElement | null>(null);
+const newPinInputRef = ref<HTMLInputElement | null>(null);
+const secretTextareaRef = ref<HTMLTextAreaElement | null>(null);
+
+function focusAppropriateInput() {
+  nextTick(() => {
+    if (!props.hasPin) {
+      newPinInputRef.value?.focus();
+    } else if (!props.isUnlocked) {
+      pinInputRef.value?.focus();
+    } else {
+      secretTextareaRef.value?.focus();
+    }
+  });
+}
+
+onMounted(() => {
+  focusAppropriateInput();
+});
+
 watch(
   () => props.unlockedText,
   newVal => {
@@ -132,6 +153,7 @@ watch(
     if (!val) {
       pin.value = '';
     }
+    focusAppropriateInput();
   }
 );
 
@@ -141,12 +163,28 @@ watch(
     newPin.value = '';
     confirmPin.value = '';
     setupError.value = '';
+    focusAppropriateInput();
   }
 );
 
+const autoUnlockDebounced = debounce((p: string) => {
+  if (p.length >= MIN_PIN_LEN && !props.isUnlocked) {
+    emit('unlock', p);
+  }
+}, 80);
+
+function handlePinInput() {
+  const trimmed = pin.value.trim();
+  if (trimmed.length >= MIN_PIN_LEN) {
+    autoUnlockDebounced(trimmed);
+  }
+}
+
 function handleUnlock() {
-  if (pin.value.trim()) {
-    emit('unlock', pin.value.trim());
+  const trimmed = pin.value.trim();
+  if (trimmed) {
+    autoUnlockDebounced.cancel();
+    emit('unlock', trimmed);
   }
 }
 
@@ -167,6 +205,7 @@ function handleTextBlur() {
 }
 
 onUnmounted(() => {
+  autoUnlockDebounced.cancel();
   pushSecretText.flush();
 });
 
@@ -205,14 +244,15 @@ function handleSetup() {
 }
 
 .lock-icon-box {
-  width: 52px;
-  height: 52px;
-  border-radius: var(--radius-pill);
-  background: var(--bg-hover);
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: rgba(244, 63, 94, 0.08);
+  border: 1px solid rgba(244, 63, 94, 0.14);
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
 
 .lock-icon {
@@ -220,86 +260,131 @@ function handleSetup() {
 }
 
 .lock-title {
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 700;
+  color: var(--text-main);
 }
 
 .lock-desc {
   font-size: 11px;
   color: var(--text-muted);
-  max-width: 200px;
-  line-height: 1.35;
+  max-width: 220px;
+  line-height: 1.4;
 }
 
 .pin-input-group {
   display: flex;
-  gap: 6px;
-  margin-top: 6px;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
   width: 100%;
-  max-width: 220px;
+  max-width: 190px;
 }
 
-/* 首次设置需要两栏输入 + 一个按钮，横排会挤，改成纵向堆叠 */
+/* 首次设置需要两栏输入 + 一个按钮，纵向堆叠 */
 .pin-setup-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-top: 6px;
+  gap: 8px;
+  margin-top: 8px;
   width: 100%;
-  max-width: 220px;
+  max-width: 190px;
 }
 
 .setup-btn {
+  width: 100%;
+  height: 32px;
   justify-content: center;
-  height: 30px;
-  background: var(--accent-emerald);
+  border-radius: 8px;
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.28);
+}
+
+.setup-btn:hover {
+  background: linear-gradient(135deg, #34d399 0%, #059669 100%);
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.38);
+  transform: translateY(-1px);
 }
 
 .pin-warning {
   margin-top: 8px;
-  max-width: 220px;
-  font-size: 10.5px;
-  line-height: 1.5;
+  max-width: 200px;
+  font-size: 10px;
+  line-height: 1.4;
   text-align: center;
   color: var(--text-muted);
 }
 
 .pin-input {
-  flex: 1;
-  height: 30px;
+  width: 100%;
+  height: 32px;
   padding: 0 10px;
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-sm);
+  border-radius: 8px;
   background: var(--bg-card);
   color: var(--text-main);
   outline: none;
-  font-size: 12px;
+  font-size: 12.5px;
+  text-align: center;
+  letter-spacing: 2px;
   user-select: text;
   -webkit-user-select: text;
+  transition: all 0.15s ease;
 }
 
 .pin-input:focus {
   border-color: var(--accent-rose);
+  box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.14);
 }
 
 .unlock-btn {
+  width: 100%;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 0 10px;
-  border-radius: var(--radius-sm);
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 8px;
   border: none;
-  background: var(--accent-rose);
+  background: linear-gradient(135deg, #f43f5e 0%, #e11d48 100%);
   color: #ffffff;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(244, 63, 94, 0.28);
+  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.unlock-btn:hover {
+  background: linear-gradient(135deg, #fb7185 0%, #e11d48 100%);
+  box-shadow: 0 4px 12px rgba(244, 63, 94, 0.38);
+  transform: translateY(-1px);
+}
+
+.unlock-btn:active {
+  transform: translateY(0);
+  box-shadow: 0 1px 4px rgba(244, 63, 94, 0.2);
 }
 
 .error-msg {
-  color: var(--accent-rose);
+  color: #e11d48;
+  background: rgba(244, 63, 94, 0.08);
+  border: 1px solid rgba(244, 63, 94, 0.16);
+  padding: 4px 12px;
+  border-radius: 6px;
   font-size: 11px;
-  margin-top: 4px;
+  font-weight: 500;
+  margin-top: 6px;
+  animation: shake 0.35s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes shake {
+  10%, 90% { transform: translate3d(-1px, 0, 0); }
+  20%, 80% { transform: translate3d(2px, 0, 0); }
+  30%, 50%, 70% { transform: translate3d(-3px, 0, 0); }
+  40%, 60% { transform: translate3d(3px, 0, 0); }
 }
 
 .unlocked-screen {

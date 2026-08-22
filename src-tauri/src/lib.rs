@@ -74,6 +74,7 @@ pub fn run() {
             commands::update_subtask_text,
             commands::create_category,
             commands::delete_category,
+            commands::toggle_secret_tab,
             commands::rename_category,
             commands::move_category,
             commands::update_memo,

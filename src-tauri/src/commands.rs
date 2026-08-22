@@ -84,8 +84,17 @@ where
 #[tauri::command]
 pub fn set_active_category(index: usize, app_state: State<'_, AppStateWrapper>) -> AppState {
     let mut guard = app_state.state.lock().unwrap();
+    let old_idx = guard.active_index;
     guard.active_index = index;
     guard.clamp_active();
+    // 切换到不同标签时：只要切换离开私密分类，私密便签自动在内存中上锁
+    if old_idx != guard.active_index {
+        for cat in &mut guard.categories {
+            if cat.cat_type == CategoryType::Secret {
+                cat.lock();
+            }
+        }
+    }
     let _ = storage::save_app_state(&guard);
     guard.for_ipc()
 }
@@ -283,6 +292,14 @@ pub fn create_category(kind: String, app_state: State<'_, AppStateWrapper>) -> A
 pub fn delete_category(index: usize, app_state: State<'_, AppStateWrapper>) -> AppState {
     mutate_and_save(&app_state, |state| {
         actions::delete_category(state, index);
+    });
+    app_state.snapshot()
+}
+
+#[tauri::command]
+pub fn toggle_secret_tab(app_state: State<'_, AppStateWrapper>) -> AppState {
+    mutate_and_save(&app_state, |state| {
+        actions::toggle_secret_visibility(state);
     });
     app_state.snapshot()
 }

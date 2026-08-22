@@ -120,7 +120,7 @@
           <span class="drawer-title">新建便签分类</span>
           <button class="btn-close-drawer" @click="isNewCategoryMenuOpen = false">&times;</button>
         </div>
-        <div class="cat-type-grid">
+        <div class="cat-type-grid" :class="{ 'has-secret-restore': isSecretTabHidden }">
           <button class="type-card type-todo" @click="handleCreateCategory('todo')">
             <span class="type-icon">📝</span>
             <div class="type-info">
@@ -133,6 +133,17 @@
             <div class="type-info">
               <span class="type-title">便签记事</span>
               <span class="type-desc">Markdown 笔记</span>
+            </div>
+          </button>
+          <button
+            v-if="isSecretTabHidden"
+            class="type-card type-secret"
+            @click="handleToggleSecretTab"
+          >
+            <span class="type-icon">🔒</span>
+            <div class="type-info">
+              <span class="type-title">显示私密备忘</span>
+              <span class="type-desc">恢复左侧标签</span>
             </div>
           </button>
         </div>
@@ -148,7 +159,39 @@
         <div class="menu-row" @click="handleExportBackup">📤 导出数据备份 (JSON)</div>
         <div class="menu-row" @click="triggerImport">📥 导入数据备份</div>
         <div class="menu-sep"></div>
-        <div class="menu-row text-danger" @click="handleDeleteCategory">🗑️ 删除当前便签</div>
+        <!-- 私密备忘录只提供隐藏/显示标签，不能删除 -->
+        <template v-if="currentCategory?.cat_type === 'secret'">
+          <div class="menu-row text-warning" @click="handleToggleSecretTab">
+            🔒 隐藏私密备忘标签
+          </div>
+        </template>
+        <template v-else>
+          <div v-if="isSecretTabHidden" class="menu-row" @click="handleToggleSecretTab">
+            🔒 显示私密备忘标签
+          </div>
+          <div class="menu-row text-danger" @click="handleDeleteCategory">🗑️ 删除当前便签</div>
+        </template>
+      </div>
+
+      <!-- 删除分类自定义确认弹窗 -->
+      <div
+        v-if="isDeleteConfirmOpen"
+        class="confirm-modal-overlay"
+        @click.self="isDeleteConfirmOpen = false"
+      >
+        <div class="confirm-modal-card" @click.stop>
+          <div class="confirm-modal-header">
+            <div class="confirm-icon-box">🗑️</div>
+            <div class="confirm-title-area">
+              <h4 class="confirm-title">删除便签「{{ currentCategory?.name || '当前分类' }}」？</h4>
+              <p class="confirm-desc">此分类下的所有内容将被移除，可按 Ctrl+Z 撤销恢复。</p>
+            </div>
+          </div>
+          <div class="confirm-actions">
+            <button class="btn-modal btn-cancel" @click="isDeleteConfirmOpen = false">取消</button>
+            <button class="btn-modal btn-danger-confirm" @click="confirmDeleteCategory">确认删除</button>
+          </div>
+        </div>
       </div>
 
       <input
@@ -202,6 +245,7 @@ let collapseTimer: ReturnType<typeof setTimeout> | null = null;
 const isNewCategoryMenuOpen = ref(false);
 const isMoreMenuOpen = ref(false);
 const isTimePickerOpen = ref(false);
+const isDeleteConfirmOpen = ref(false);
 const activeTodoIdForPicker = ref<string | null>(null);
 const activeTodoDue = ref<string | null>(null);
 const secretError = ref('');
@@ -213,6 +257,14 @@ const currentCategory = computed(() => {
   if (!state.value.categories || state.value.categories.length === 0) return null;
   const idx = Math.min(state.value.active_index, state.value.categories.length - 1);
   return state.value.categories[idx];
+});
+
+const secretCategory = computed(() => {
+  return state.value.categories.find(c => c.cat_type === 'secret');
+});
+
+const isSecretTabHidden = computed(() => {
+  return secretCategory.value ? !!secretCategory.value.is_hidden : true;
 });
 
 const activePalette = computed<PaletteDef>(() => {
@@ -330,8 +382,22 @@ async function initData() {
 }
 
 async function handleSelectCategory(index: number) {
+  if (state.value.active_index !== index) {
+    unlockedSecretText.value = '';
+    secretError.value = '';
+  }
   state.value = await api.setActiveCategory(index);
 }
+
+watch(
+  () => state.value.active_index,
+  (newIdx, oldIdx) => {
+    if (newIdx !== oldIdx) {
+      unlockedSecretText.value = '';
+      secretError.value = '';
+    }
+  }
+);
 
 async function handleNextTheme() {
   state.value = await api.nextTheme();
@@ -480,11 +546,40 @@ async function handleCreateCategory(kind: string) {
   closeMenus();
 }
 
-async function handleDeleteCategory() {
+function handleDeleteCategory() {
   closeMenus();
-  if (confirm('确认删除此便签分类？')) {
-    state.value = await api.deleteCategory(state.value.active_index);
-    showToast('分类已删除');
+  if (!currentCategory.value) return;
+  if (currentCategory.value.cat_type === 'secret') {
+    showToast('私密备忘录不能删除，可在菜单中隐藏标签');
+    return;
+  }
+  if (state.value.categories.length <= 1) {
+    showToast('至少需要保留一个便签分类');
+    return;
+  }
+  isDeleteConfirmOpen.value = true;
+}
+
+async function confirmDeleteCategory() {
+  isDeleteConfirmOpen.value = false;
+  state.value = await api.deleteCategory(state.value.active_index);
+  showToast('分类已删除', async () => {
+    state.value = await api.undo();
+  });
+}
+
+async function handleToggleSecretTab() {
+  closeMenus();
+  try {
+    const wasHidden = isSecretTabHidden.value;
+    state.value = await api.toggleSecretTab();
+    if (wasHidden) {
+      showToast('已恢复显示私密备忘标签');
+    } else {
+      showToast('已隐藏私密备忘标签');
+    }
+  } catch (err: unknown) {
+    showToast(`操作失败: ${err}`);
   }
 }
 
@@ -597,6 +692,11 @@ function showToast(message: string, onUndo?: () => void) {
 }
 
 function handleKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape') {
+    closeMenus();
+    isDeleteConfirmOpen.value = false;
+    isTimePickerOpen.value = false;
+  }
   if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
     e.preventDefault();
     handleUndo();
@@ -951,6 +1051,22 @@ onUnmounted(() => {
   color: #e11d48;
 }
 
+.menu-row.text-warning:hover {
+  background: #fef3c7;
+  color: #d97706;
+}
+
+.type-card.type-secret {
+  grid-column: span 2;
+  background: #fff1f2;
+  border-color: #fecdd3;
+}
+
+.type-card.type-secret:hover {
+  background: #ffe4e6;
+  border-color: #f43f5e;
+}
+
 .menu-sep {
   height: 1px;
   background: rgba(0, 0, 0, 0.06);
@@ -965,6 +1081,128 @@ onUnmounted(() => {
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+/* 自定义确认删除弹窗 */
+.confirm-modal-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(15, 23, 42, 0.35);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 90;
+  animation: fade-in 0.15s ease-out;
+}
+
+.confirm-modal-card {
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 14px 16px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.18), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  width: 100%;
+  max-width: 250px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: scale-up 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.confirm-modal-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.confirm-icon-box {
+  font-size: 20px;
+  line-height: 1;
+  flex-shrink: 0;
+  padding-top: 1px;
+}
+
+.confirm-title-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.confirm-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #1e293b;
+  line-height: 1.3;
+}
+
+.confirm-desc {
+  font-size: 9.5px;
+  color: #64748b;
+  line-height: 1.4;
+}
+
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.btn-modal {
+  padding: 5px 12px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all 0.15s ease;
+}
+
+.btn-cancel {
+  background: #f1f5f9;
+  color: #475569;
+  border-color: #e2e8f0;
+}
+
+.btn-cancel:hover {
+  background: #e2e8f0;
+  color: #1e293b;
+}
+
+.btn-danger-confirm {
+  background: #f43f5e;
+  color: #ffffff;
+}
+
+.btn-danger-confirm:hover {
+  background: #e11d48;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes scale-up {
+  from {
+    opacity: 0;
+    transform: scale(0.92) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
   }
 }
 </style>

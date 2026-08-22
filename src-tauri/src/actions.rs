@@ -232,9 +232,45 @@ pub fn delete_category(state: &mut AppState, idx: usize) -> Option<Category> {
     if state.categories.len() <= 1 || idx >= state.categories.len() {
         return None;
     }
+    // 私密备忘录禁止删除，只能隐藏/显示标签
+    if state.categories[idx].cat_type == CategoryType::Secret {
+        return None;
+    }
     let removed = state.categories.remove(idx);
     state.clamp_active();
     Some(removed)
+}
+
+pub fn toggle_secret_visibility(state: &mut AppState) -> bool {
+    if let Some(idx) = state
+        .categories
+        .iter()
+        .position(|c| c.cat_type == CategoryType::Secret)
+    {
+        let new_hidden = !state.categories[idx].is_hidden;
+        state.categories[idx].is_hidden = new_hidden;
+        if new_hidden {
+            state.categories[idx].lock();
+            if state.active_index == idx {
+                if let Some(first_visible) = state.categories.iter().position(|c| !c.is_hidden) {
+                    state.active_index = first_visible;
+                }
+            }
+        } else {
+            state.active_index = idx;
+        }
+        !new_hidden
+    } else {
+        let mut cat = Category::new(
+            CategoryType::Secret,
+            CategoryType::Secret.default_name(),
+            default_theme(CategoryType::Secret),
+        );
+        cat.is_hidden = false;
+        state.categories.push(cat);
+        state.active_index = state.categories.len() - 1;
+        true
+    }
 }
 
 fn default_theme(kind: CategoryType) -> usize {
@@ -471,11 +507,36 @@ mod tests {
     }
 
     #[test]
+    fn secret_category_cannot_be_deleted() {
+        let mut s = fixture();
+        assert!(delete_category(&mut s, 3).is_none());
+        assert_eq!(s.categories.len(), 4);
+    }
+
+    #[test]
+    fn secret_category_visibility_toggles_and_locks() {
+        let mut s = fixture();
+        s.active_index = 3;
+        s.categories[3].unlocked_text = Some("secret content".to_string());
+        // 隐藏
+        assert!(!toggle_secret_visibility(&mut s));
+        assert!(s.categories[3].is_hidden);
+        assert!(s.categories[3].unlocked_text.is_none());
+        assert_eq!(s.active_index, 0); // 自动切到第一个可见分类
+
+        // 重新显示
+        assert!(toggle_secret_visibility(&mut s));
+        assert!(!s.categories[3].is_hidden);
+        assert_eq!(s.active_index, 3); // 自动激活私密分类
+    }
+
+    #[test]
     fn the_last_category_cannot_be_deleted() {
         let mut s = fixture();
-        while s.categories.len() > 1 {
-            assert!(delete_category(&mut s, 0).is_some());
-        }
+        assert!(delete_category(&mut s, 0).is_some());
+        assert!(delete_category(&mut s, 0).is_some());
+        assert!(delete_category(&mut s, 0).is_some());
+        assert_eq!(s.categories.len(), 1);
         assert!(delete_category(&mut s, 0).is_none());
         assert_eq!(s.active_index, 0);
     }

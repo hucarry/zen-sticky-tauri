@@ -27,6 +27,7 @@ export interface Category {
   cat_type: CategoryType;
   name: string;
   theme_index: number;
+  is_hidden?: boolean;
   todo_items: TodoItem[];
   is_completed_collapsed: boolean;
   memo_text: string;

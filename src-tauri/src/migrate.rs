@@ -180,6 +180,10 @@ fn normalize_category(cat: &Value, today: NaiveDate) -> Option<Map<String, Value
     );
     out.insert("theme_index".into(), json!(resolve_theme_index(src)));
     out.insert(
+        "is_hidden".into(),
+        json!(read_bool(src, &["is_hidden", "isHidden"])),
+    );
+    out.insert(
         "is_completed_collapsed".into(),
         json!(read_bool(
             src,
