@@ -9,6 +9,7 @@ pub mod storage;
 
 use chrono::Local;
 use commands::AppStateWrapper;
+use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -20,6 +21,23 @@ pub fn run() {
 
     tauri::Builder::default()
         .manage(app_state_wrapper)
+        .setup(|app| {
+            // 置顶此前只在 toggle_pin 里生效过一次。is_pinned 会被加载回状态、
+            // 图钉图标也会显示为激活，但窗口实际不置顶 —— 用户重启后的第一次
+            // 点击是在「取消」一个从未生效的置顶。窗口属性得在启动时补上。
+            let pinned = app
+                .state::<AppStateWrapper>()
+                .state
+                .lock()
+                .unwrap()
+                .is_pinned;
+            if pinned {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.set_always_on_top(true);
+                }
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             commands::get_initial_data,
             commands::set_active_category,
@@ -47,6 +65,7 @@ pub fn run() {
             commands::move_category,
             commands::update_memo,
             commands::unlock_secret,
+            commands::get_secret_text,
             commands::set_secret_pin,
             commands::update_secret_memo,
             commands::lock_secret,

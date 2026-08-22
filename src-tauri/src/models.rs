@@ -161,6 +161,14 @@ pub struct Category {
     /// 落盘时它没有意义，加载时一律重新计算，所以不参与反序列化。
     #[serde(default, skip_deserializing)]
     pub pin_is_set: bool,
+    /// 「本次会话是否已解锁」的派生标记，同样只在 IPC 快照里填充。
+    ///
+    /// 前端此前用 `unlocked_text !== undefined` 判断解锁态，但那个字段是
+    /// `serde(skip)`，任何快照里都没有它 —— 只由前端在 unlock 返回后自己挂上去。
+    /// 于是切分类、换主题、撤销等任何重新赋值状态的操作都会把它冲掉，界面弹回
+    /// 锁屏而后端会话仍然是解锁的。解锁态的权威在后端，就该由后端下发。
+    #[serde(default, skip_deserializing)]
+    pub is_unlocked: bool,
     #[serde(skip)]
     pub unlocked_text: Option<String>,
     #[serde(skip)]
@@ -190,6 +198,7 @@ impl Category {
             timeline_period: period_all(),
             secret: None,
             pin_is_set: false,
+            is_unlocked: false,
             unlocked_text: None,
             session_pin: None,
         }
@@ -197,10 +206,6 @@ impl Category {
 
     pub fn palette(&self) -> &'static PaletteDef {
         &PALETTES[self.theme_index % PALETTES.len()]
-    }
-
-    pub fn is_unlocked(&self) -> bool {
-        self.unlocked_text.is_some()
     }
 
     pub fn has_pin(&self) -> bool {
@@ -305,10 +310,14 @@ impl AppState {
     /// 前端只需要知道「有没有设过 PIN」，不需要拿到密文信封本身。把 salt / nonce /
     /// ciphertext 一起送进 webview 等于白送一份可离线爆破的材料 —— 明文没泄露，
     /// 但攻击者不必再接触磁盘就能拿到爆破所需的一切。
+    ///
+    /// 两个派生标记都必须读**原始**状态：`sanitized_for_disk()` 已经在副本上
+    /// 跑过 `lock()`，副本里的 `unlocked_text` 一律是 None，拿它判解锁态永远得 false。
     pub fn for_ipc(&self) -> AppState {
         let mut copy = self.sanitized_for_disk();
-        for cat in &mut copy.categories {
-            cat.pin_is_set = cat.secret.is_some();
+        for (cat, original) in copy.categories.iter_mut().zip(&self.categories) {
+            cat.pin_is_set = original.secret.is_some();
+            cat.is_unlocked = original.unlocked_text.is_some();
             cat.secret = None;
         }
         copy
@@ -491,7 +500,7 @@ mod tests {
         cat.secret = Some(crate::crypto::seal("1379", "机密内容").unwrap());
         cat.unlocked_text = Some("机密内容".to_string());
         cat.session_pin = Some("1379".to_string());
-        assert!(cat.is_unlocked());
+        assert!(cat.unlocked_text.is_some());
         assert_eq!(cat.visible_memo(), "机密内容");
 
         let mut state = AppState::default();
@@ -501,7 +510,7 @@ mod tests {
         assert!(!json.contains("1379"));
 
         state.categories[0].lock();
-        assert!(!state.categories[0].is_unlocked());
+        assert!(state.categories[0].unlocked_text.is_none());
         assert_eq!(state.categories[0].visible_memo(), "");
     }
 
@@ -528,7 +537,7 @@ mod tests {
         );
 
         // 脱敏取的是副本，不该影响当前会话
-        assert!(state.categories[0].is_unlocked());
+        assert!(state.categories[0].unlocked_text.is_some());
     }
 
     #[test]
@@ -569,6 +578,40 @@ mod tests {
 
         let wire = state.for_ipc();
         assert!(!wire.categories[0].pin_is_set);
+    }
+
+    #[test]
+    fn the_ipc_snapshot_reports_the_session_unlock_state() {
+        // 解锁态的权威在后端。前端此前只能靠 unlocked_text 是否存在来猜，而那个
+        // 字段是 serde(skip)，从来不在快照里 —— 于是任何一次状态刷新都会让界面
+        // 弹回锁屏，尽管后端会话仍然握着 session_pin。
+        let mut cat = Category::new(CategoryType::Secret, "私密", 6);
+        cat.secret = Some(crate::crypto::seal("PIN123456", "机密内容").unwrap());
+
+        let mut state = AppState::default();
+        state.categories.push(cat);
+
+        // 未解锁
+        let wire = state.for_ipc();
+        assert!(wire.categories[0].pin_is_set);
+        assert!(!wire.categories[0].is_unlocked);
+
+        // 解锁后
+        state.categories[0].unlocked_text = Some("机密内容".to_string());
+        state.categories[0].session_pin = Some("PIN123456".to_string());
+        let wire = state.for_ipc();
+        assert!(
+            wire.categories[0].is_unlocked,
+            "for_ipc 必须读原始状态：副本已被 lock() 清空过"
+        );
+        // 标记为真，但正文本身仍然不下发
+        assert!(wire.categories[0].unlocked_text.is_none());
+        let json = serde_json::to_string(&wire).unwrap();
+        assert!(!json.contains("机密内容"));
+
+        // 重新上锁后标记要跟着回落
+        state.categories[0].lock();
+        assert!(!state.for_ipc().categories[0].is_unlocked);
     }
 
     #[test]

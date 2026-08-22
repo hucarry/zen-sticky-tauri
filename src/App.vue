@@ -86,9 +86,9 @@
         <!-- 私密备忘 -->
         <SecretView
           v-else-if="currentCategory?.cat_type === 'secret'"
-          :is-unlocked="currentCategory.unlocked_text !== undefined"
+          :is-unlocked="currentCategory.is_unlocked"
           :has-pin="currentCategory.pin_is_set"
-          :unlocked-text="currentCategory.unlocked_text"
+          :unlocked-text="unlockedSecretText"
           :error-msg="secretError"
           @unlock="handleUnlockSecret"
           @setup-pin="handleSetupSecretPin"
@@ -204,6 +204,7 @@ const isTimePickerOpen = ref(false);
 const activeTodoIdForPicker = ref<string | null>(null);
 const activeTodoDue = ref<string | null>(null);
 const secretError = ref('');
+const unlockedSecretText = ref('');
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const toasts = ref<ToastItem[]>([]);
 
@@ -264,6 +265,32 @@ async function refreshTimelineGroups() {
   }
 }
 
+// 监听私密便签解锁状态，当后端已解锁但前端尚未拉取明文时按需获取
+async function syncSecretText() {
+  const cat = currentCategory.value;
+  if (cat?.cat_type === 'secret') {
+    if (cat.is_unlocked) {
+      if (!unlockedSecretText.value) {
+        try {
+          unlockedSecretText.value = await api.getSecretText();
+        } catch (err) {
+          console.warn('Failed to retrieve secret text:', err);
+        }
+      }
+    } else {
+      unlockedSecretText.value = '';
+    }
+  }
+}
+
+watch(
+  () => [currentCategory.value?.id, currentCategory.value?.is_unlocked],
+  () => {
+    syncSecretText();
+  },
+  { immediate: true }
+);
+
 watch([state, currentCategory], refreshTimelineGroups, { deep: true, immediate: true });
 
 const footerStats = computed(() => {
@@ -278,7 +305,7 @@ const footerStats = computed(() => {
     return `${(cat.memo_text || '').length} 字符 · Markdown 记事`;
   }
   if (cat.cat_type === 'secret') {
-    return cat.unlocked_text !== undefined ? '🔓 已解锁安全便签' : '🔒 私密加密保护中';
+    return cat.is_unlocked ? '🔓 已解锁安全便签' : '🔒 私密加密保护中';
   }
   return 'Zen Sticky';
 });
@@ -405,8 +432,9 @@ async function handleUnlockSecret(pin: string) {
   try {
     const text = await api.unlockSecret(pin);
     secretError.value = '';
+    unlockedSecretText.value = text;
     if (currentCategory.value) {
-      currentCategory.value.unlocked_text = text;
+      currentCategory.value.is_unlocked = true;
     }
   } catch (err: unknown) {
     secretError.value = String(err);
@@ -415,8 +443,9 @@ async function handleUnlockSecret(pin: string) {
 
 async function handleLockSecret() {
   state.value = await api.lockSecret();
+  unlockedSecretText.value = '';
   if (currentCategory.value) {
-    currentCategory.value.unlocked_text = undefined;
+    currentCategory.value.is_unlocked = false;
   }
 }
 
@@ -427,8 +456,9 @@ async function handleSetupSecretPin(pin: string) {
     const existing = currentCategory.value?.memo_text || '';
     state.value = await api.setSecretPin(pin, existing);
     secretError.value = '';
+    unlockedSecretText.value = existing;
     if (currentCategory.value) {
-      currentCategory.value.unlocked_text = existing;
+      currentCategory.value.is_unlocked = true;
     }
   } catch (err) {
     secretError.value = String(err);
@@ -437,6 +467,7 @@ async function handleSetupSecretPin(pin: string) {
 
 async function handleUpdateSecretText(text: string) {
   try {
+    unlockedSecretText.value = text;
     await api.updateSecretMemo(text);
   } catch (err) {
     console.error(err);

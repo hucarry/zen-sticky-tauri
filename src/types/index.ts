@@ -39,10 +39,16 @@ export interface Category {
    */
   pin_is_set: boolean;
   /**
-   * 解锁后的正文。后端标了 serde(skip)，永远不会随状态下发；
-   * 这个字段由前端在 unlockSecret 返回后自行维护。
+   * 本次会话是否已解锁。同样是后端派生的标记。
+   *
+   * 此前前端靠 `unlocked_text !== undefined` 自己记，但那个字段是 serde(skip)，
+   * 任何快照里都没有它 —— 于是切分类、换主题、撤销等任何一次状态重赋值都会把
+   * 解锁态冲掉，界面弹回锁屏而后端会话仍然握着 PIN。解锁态的权威在后端。
+   *
+   * 明文正文不在这里：它只经 unlockSecret / getSecretText 两条命令过桥，
+   * 由 App.vue 的独立 ref 持有，不挂在会被整体替换的 state 对象上。
    */
-  unlocked_text?: string;
+  is_unlocked: boolean;
 }
 
 export interface Geometry {

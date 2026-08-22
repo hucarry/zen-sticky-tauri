@@ -1,7 +1,6 @@
 use crate::migrate;
 use crate::models::{AppState, Category, CategoryType, Subtask, TodoItem, SCHEMA_VERSION};
 use chrono::{Duration, NaiveDateTime};
-use std::collections::HashSet;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -34,12 +33,6 @@ pub fn get_storage_dir() -> PathBuf {
 
 pub fn get_storage_path() -> PathBuf {
     get_storage_dir().join("zen_data.json")
-}
-
-pub fn images_dir() -> PathBuf {
-    let dir = get_storage_dir().join("images");
-    let _ = fs::create_dir_all(&dir);
-    dir
 }
 
 pub struct LoadOutcome {
@@ -159,41 +152,6 @@ fn write_atomic(path: &Path, contents: &str) -> Result<(), StorageError> {
         rotate_backups(path);
     }
     fs::rename(&tmp, path).map_err(|e| StorageError::Io(e.to_string()))
-}
-
-pub fn store_image(source: &Path) -> Result<PathBuf, StorageError> {
-    let ext = source
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("png")
-        .to_ascii_lowercase();
-    let name = format!("{}.{}", crate::models::new_id("img"), ext);
-    let dest = images_dir().join(name);
-    fs::copy(source, &dest).map_err(|e| StorageError::Io(e.to_string()))?;
-    Ok(dest)
-}
-
-pub fn delete_image(path: &str) -> bool {
-    if path.is_empty() {
-        return false;
-    }
-    let p = Path::new(path);
-    if p.parent() != Some(images_dir().as_path()) {
-        return false;
-    }
-    fs::remove_file(p).is_ok()
-}
-
-pub fn gc_images(live: &HashSet<String>) {
-    let Ok(entries) = fs::read_dir(images_dir()) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let name = entry.file_name().to_string_lossy().to_string();
-        if !live.contains(&name) {
-            let _ = fs::remove_file(entry.path());
-        }
-    }
 }
 
 pub fn export_backup(state: &AppState, now: NaiveDateTime) -> Result<String, StorageError> {
@@ -338,7 +296,7 @@ pub fn get_seed_state(now: NaiveDateTime) -> AppState {
         "- `- ` 开头是无序列表，`1. ` 开头是有序列表\n",
         "- `## ` 开头是标题，单独一行 `---` 是分隔线\n",
         "- 选中文字后点格式按钮，只会包住选区\n\n",
-        "> ✨ 图片通过下方按钮插入，删除时文件会一起清理。\n"
+        "> ✨ 选中文字后点击格式按钮即可快捷应用格式。\n"
     )
     .to_string();
 
@@ -550,12 +508,6 @@ mod tests {
         assert_eq!(work.todo_items[1].due_at, None);
         assert_eq!(state.categories[1].name, "日程时间轴");
         assert_eq!(state.categories[1].timeline_period, "day");
-    }
-
-    #[test]
-    fn delete_image_refuses_paths_outside_the_image_dir() {
-        assert!(!delete_image(""));
-        assert!(!delete_image("C:/Windows/System32/notepad.exe"));
     }
 
     #[test]

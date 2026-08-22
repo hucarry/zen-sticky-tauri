@@ -255,28 +255,11 @@ pub fn create_category(state: &mut AppState, kind: CategoryType) -> Option<usize
     Some(state.active_index)
 }
 
-pub fn creatable_types(state: &AppState) -> Vec<CategoryType> {
-    CategoryType::ALL
-        .into_iter()
-        .filter(|k| !k.is_unique() || !state.has_type(*k))
-        .collect()
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TimelineEntry {
     pub cat: usize,
     pub item: usize,
     pub bucket: Bucket,
-}
-
-pub fn timeline_filters(state: &AppState) -> (String, Period) {
-    match state.active() {
-        Some(cat) if cat.cat_type == CategoryType::Timeline => (
-            cat.timeline_scope.clone(),
-            Period::from_key(&cat.timeline_period),
-        ),
-        _ => ("all".to_string(), Period::All),
-    }
 }
 
 pub fn timeline_entries(
@@ -317,14 +300,6 @@ pub fn timeline_entries(
     out
 }
 
-pub fn first_todo_category(state: &AppState) -> Option<String> {
-    state
-        .categories
-        .iter()
-        .find(|c| c.cat_type == CategoryType::Todo)
-        .map(|c| c.id.clone())
-}
-
 pub fn add_timeline_item(
     state: &mut AppState,
     cat_id: &str,
@@ -343,30 +318,6 @@ pub fn add_timeline_item(
     let id = item.id.clone();
     cat.todo_items.insert(0, item);
     Some(id)
-}
-
-pub fn due_soon(
-    state: &AppState,
-    now: NaiveDateTime,
-    window_minutes: i64,
-) -> Vec<(String, String)> {
-    let horizon = now + chrono::Duration::minutes(window_minutes);
-    state
-        .categories
-        .iter()
-        .filter(|c| c.cat_type == CategoryType::Todo)
-        .flat_map(|c| c.todo_items.iter())
-        .filter(|i| !i.completed)
-        .filter(|i| matches!(i.due_at, Some(d) if d >= now && d <= horizon))
-        .map(|i| (i.id.clone(), crate::markup::to_plain(&i.text)))
-        .collect()
-}
-
-pub fn memo_char_count(state: &AppState) -> usize {
-    state
-        .active()
-        .map(|c| c.visible_memo().chars().count())
-        .unwrap_or(0)
 }
 
 #[cfg(test)]
@@ -508,24 +459,11 @@ mod tests {
     }
 
     #[test]
-    fn timeline_filters_default_to_all_outside_a_timeline_category() {
-        let mut s = fixture();
-        assert_eq!(timeline_filters(&s), ("all".to_string(), Period::All));
-        s.active_index = 2;
-        s.categories[2].timeline_scope = "c-life".to_string();
-        s.categories[2].timeline_period = "week".to_string();
-        assert_eq!(timeline_filters(&s), ("c-life".to_string(), Period::Week));
-    }
-
-    #[test]
     fn unique_types_come_back_after_being_deleted() {
         let mut s = fixture();
-        let kinds = creatable_types(&s);
-        assert_eq!(kinds, vec![CategoryType::Todo, CategoryType::Normal]);
         assert!(create_category(&mut s, CategoryType::Timeline).is_none());
 
         delete_category(&mut s, 2).expect("时间线分类应可删除");
-        assert!(creatable_types(&s).contains(&CategoryType::Timeline));
         let idx = create_category(&mut s, CategoryType::Timeline).expect("删掉之后应能重建");
         assert_eq!(s.categories[idx].cat_type, CategoryType::Timeline);
         assert_eq!(s.categories[idx].name, "日程时间轴");
@@ -564,17 +502,6 @@ mod tests {
     }
 
     #[test]
-    fn due_soon_only_reports_the_next_quarter_hour() {
-        let mut s = fixture();
-        set_due(&mut s, "t1", parse_flexible("2026-08-21T09:10"));
-        let hits = due_soon(&s, now(), 15);
-        assert_eq!(hits.len(), 1);
-        assert_eq!(hits[0].0, "t1");
-        toggle_todo(&mut s, "t1");
-        assert!(due_soon(&s, now(), 15).is_empty());
-    }
-
-    #[test]
     fn clear_completed_only_touches_the_active_category() {
         let mut s = fixture();
         toggle_todo(&mut s, "t0");
@@ -587,7 +514,6 @@ mod tests {
     #[test]
     fn timeline_new_item_goes_to_the_chosen_todo_category() {
         let mut s = fixture();
-        assert_eq!(first_todo_category(&s).as_deref(), Some("c-work"));
         let id = add_timeline_item(&mut s, "c-life", "开会", parse_flexible("2026-08-25T09:00"))
             .expect("待办分类应接受时间轴新建");
         assert_eq!(s.categories[1].todo_items[0].id, id);

@@ -314,13 +314,13 @@ pub fn move_category(index: usize, delta: i32, app_state: State<'_, AppStateWrap
 
 #[tauri::command]
 pub fn update_memo(text: String, app_state: State<'_, AppStateWrapper>) -> AppState {
-    let mut guard = app_state.state.lock().unwrap();
-    let idx = guard.active_index;
-    if let Some(cat) = guard.categories.get_mut(idx) {
-        cat.memo_text = text;
-    }
-    let _ = storage::save_app_state(&guard);
-    guard.for_ipc()
+    mutate_and_save(&app_state, |state| {
+        let idx = state.active_index;
+        if let Some(cat) = state.categories.get_mut(idx) {
+            cat.memo_text = text;
+        }
+    });
+    app_state.snapshot()
 }
 
 #[tauri::command]
@@ -344,6 +344,26 @@ pub fn unlock_secret(pin: String, app_state: State<'_, AppStateWrapper>) -> Resu
         // 首次设置流程处理，不能在解锁这条路上放行。
         Err("尚未设置 PIN".to_string())
     }
+}
+
+/// 会话内已解锁时取回明文。
+///
+/// `unlocked_text` 是 `serde(skip)`，任何状态快照里都没有它 —— 否则每切一次分类、
+/// 每换一次主题都会把私密正文顺路捎过一遍 IPC。前端在快照说「已解锁但手上没有
+/// 正文」时显式调这条命令，明文只在 unlock_secret 与这里两条路径上过桥。
+#[tauri::command]
+pub fn get_secret_text(app_state: State<'_, AppStateWrapper>) -> Result<String, String> {
+    let guard = app_state.state.lock().unwrap();
+    let cat = guard
+        .categories
+        .get(guard.active_index)
+        .ok_or("找不到当前分类")?;
+    if cat.cat_type != CategoryType::Secret {
+        return Err("当前不是私密分类".to_string());
+    }
+    cat.unlocked_text
+        .clone()
+        .ok_or_else(|| "尚未解锁或会话已过期".to_string())
 }
 
 /// 时间轴的一行。文案与分桶全部由后端算好，前端只负责渲染。

@@ -378,11 +378,6 @@ pub fn month_grid(year: i32, month: u32, now: NaiveDateTime) -> Vec<DayCell> {
         .collect()
 }
 
-pub fn shift_month(year: i32, month: u32, delta: i32) -> (i32, u32) {
-    let total = year * 12 + (month as i32 - 1) + delta;
-    (total.div_euclid(12), (total.rem_euclid(12) + 1) as u32)
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Period {
     All,
@@ -637,13 +632,6 @@ mod tests {
         assert_eq!(g.iter().filter(|c| c.in_month).count(), 31);
         assert_eq!(g.iter().filter(|c| c.is_today).count(), 1);
         assert!(g.iter().filter(|c| c.is_weekend).count() >= 12);
-    }
-
-    #[test]
-    fn shift_month_wraps_years() {
-        assert_eq!(shift_month(2026, 1, -1), (2025, 12));
-        assert_eq!(shift_month(2026, 12, 1), (2027, 1));
-        assert_eq!(shift_month(2026, 8, 5), (2027, 1));
     }
 
     #[test]

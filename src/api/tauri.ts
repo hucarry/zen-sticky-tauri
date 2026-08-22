@@ -56,6 +56,7 @@ export const api = {
     invoke<AppState>('move_category', { index, delta }),
   updateMemo: (text: string) => invoke<AppState>('update_memo', { text }),
   unlockSecret: (pin: string) => invoke<string>('unlock_secret', { pin }),
+  getSecretText: () => invoke<string>('get_secret_text'),
   setSecretPin: (pin: string, text: string, oldPin?: string) =>
     invoke<AppState>('set_secret_pin', { pin, text, oldPin }),
   updateSecretMemo: (text: string) => invoke<void>('update_secret_memo', { text }),
