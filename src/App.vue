@@ -71,10 +71,12 @@
           :groups="timelineGroups"
           :current-period="currentCategory.timeline_period || 'all'"
           :presets="timelinePresets"
+          :categories="todoCategories"
           @update-period="handleUpdateTimelinePeriod"
           @toggle-todo="handleToggleTodo"
           @open-time-picker="openTimePicker"
           @add-timeline-item="handleAddTimelineItem"
+          @move-todo-to-category="handleMoveTodoToCategory"
         />
 
         <!-- 记事便签 -->
@@ -101,6 +103,61 @@
       <!-- 便签底栏 Footer -->
       <footer class="zen-footer" data-tauri-drag-region @mousedown="handleFooterDrag">
         <span class="footer-stats" data-tauri-drag-region>{{ footerStats }}</span>
+
+        <!-- 快捷格式工具条（仅待办分类显示） -->
+        <div
+          v-if="currentCategory?.cat_type === 'todo'"
+          class="zen-footer-fmt"
+          :class="{ 'is-live': hasActiveSelection }"
+          @mousedown.prevent.stop
+        >
+          <button
+            type="button"
+            class="fmt-btn fmt-bold"
+            title="加粗 (Ctrl+B)"
+            @mousedown.prevent.stop
+            @click.stop="applyFormat('bold')"
+          >
+            <b>B</b>
+          </button>
+          <button
+            type="button"
+            class="fmt-btn fmt-italic"
+            title="斜体 (Ctrl+I)"
+            @mousedown.prevent.stop
+            @click.stop="applyFormat('italic')"
+          >
+            <i>I</i>
+          </button>
+          <button
+            type="button"
+            class="fmt-btn fmt-underline"
+            title="下划实线 (Ctrl+U)"
+            @mousedown.prevent.stop
+            @click.stop="applyFormat('underline')"
+          >
+            <u>U</u>
+          </button>
+          <button
+            type="button"
+            class="fmt-btn fmt-wavy"
+            title="波浪线 (Ctrl+Shift+U)"
+            @mousedown.prevent.stop
+            @click.stop="applyFormat('wavy')"
+          >
+            〰
+          </button>
+          <button
+            type="button"
+            class="fmt-btn fmt-strike"
+            title="删除线 (Ctrl+Shift+S)"
+            @mousedown.prevent.stop
+            @click.stop="applyFormat('strike')"
+          >
+            <s>S</s>
+          </button>
+        </div>
+
         <span class="footer-brand" data-tauri-drag-region>Zen Sticky</span>
       </footer>
 
@@ -314,6 +371,7 @@ const secretError = ref('');
 const unlockedSecretText = ref('');
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const toasts = ref<ToastItem[]>([]);
+const hasActiveSelection = ref(false);
 
 const currentCategory = computed(() => {
   if (!state.value.categories || state.value.categories.length === 0) return null;
@@ -327,6 +385,10 @@ const secretCategory = computed(() => {
 
 const isSecretTabHidden = computed(() => {
   return secretCategory.value ? !!secretCategory.value.is_hidden : true;
+});
+
+const todoCategories = computed(() => {
+  return state.value.categories.filter(c => c.cat_type === 'todo');
 });
 
 const editingCategory = computed(() => {
@@ -518,6 +580,7 @@ async function handleNextTheme() {
 async function handleTogglePin() {
   const isPinned = await api.togglePin();
   state.value.is_pinned = isPinned;
+  showToast(isPinned ? '已开启固定置顶' : '已取消固定置顶');
 }
 
 async function handleMinimize() {
@@ -601,6 +664,12 @@ async function handleAddTimelineItem(text: string, due: string | null) {
   if (cat) {
     state.value = await api.addTimelineItem(cat.id, text, due);
   }
+}
+
+async function handleMoveTodoToCategory(todoId: string, targetCatId: string, catName: string) {
+  state.value = await api.moveTodoToCategory(todoId, targetCatId);
+  timelineGroups.value = await api.getTimelineGroups();
+  showToast(`已移动到「${catName}」`);
 }
 
 async function handleUpdateMemo(text: string) {
@@ -804,6 +873,171 @@ function showToast(message: string, onUndo?: () => void) {
   );
 }
 
+type FormatType = 'bold' | 'italic' | 'underline' | 'wavy' | 'strike' | 'code';
+
+const FORMAT_WRAPPERS: Record<FormatType, [string, string]> = {
+  bold: ['**', '**'],
+  italic: ['*', '*'],
+  underline: ['++', '++'],
+  wavy: ['~', '~'],
+  strike: ['~~', '~~'],
+  code: ['`', '`'],
+};
+
+let lastActiveInputEl: HTMLInputElement | HTMLTextAreaElement | null = null;
+
+function handleFocusIn(e: FocusEvent) {
+  const target = e.target as HTMLElement | null;
+  if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
+    lastActiveInputEl = target as HTMLInputElement | HTMLTextAreaElement;
+  }
+}
+
+function handleSelectionChange() {
+  // 1. 检查 DOM / contenteditable 选区
+  const sel = window.getSelection();
+  if (sel && !sel.isCollapsed) {
+    const text = sel.toString();
+    if (text && text.trim().length > 0) {
+      hasActiveSelection.value = true;
+      return;
+    }
+  }
+
+  // 2. 检查当前聚焦的 input / textarea 选区
+  const active = document.activeElement as HTMLElement | null;
+  if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) {
+    const input = active as HTMLInputElement | HTMLTextAreaElement;
+    if (
+      typeof input.selectionStart === 'number' &&
+      typeof input.selectionEnd === 'number' &&
+      input.selectionStart !== input.selectionEnd
+    ) {
+      hasActiveSelection.value = true;
+      return;
+    }
+  }
+
+  // 3. 检查最近一次聚焦的 input / textarea 选区
+  if (lastActiveInputEl && document.body.contains(lastActiveInputEl)) {
+    if (
+      typeof lastActiveInputEl.selectionStart === 'number' &&
+      typeof lastActiveInputEl.selectionEnd === 'number' &&
+      lastActiveInputEl.selectionStart !== lastActiveInputEl.selectionEnd
+    ) {
+      hasActiveSelection.value = true;
+      return;
+    }
+  }
+
+  hasActiveSelection.value = false;
+}
+
+function applyFormat(type: FormatType) {
+  // 1. 优先检查当前是否有选中的页面文字（如直接在待办列表中框选文字）
+  const sel = window.getSelection();
+  if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
+    const range = sel.getRangeAt(0);
+    const ancestor = range.commonAncestorContainer;
+    const editableContainer = (
+      ancestor instanceof HTMLElement ? ancestor : ancestor.parentElement
+    )?.closest('[contenteditable="true"]') as HTMLElement | null;
+
+    if (editableContainer) {
+      if (type === 'wavy') {
+        const parentWavy = (
+          sel.anchorNode?.parentElement?.closest('.wavy-underline') ||
+          sel.focusNode?.parentElement?.closest('.wavy-underline')
+        ) as HTMLElement | null;
+
+        if (parentWavy) {
+          const text = parentWavy.textContent || '';
+          parentWavy.replaceWith(document.createTextNode(text));
+        } else {
+          const u = document.createElement('u');
+          u.className = 'wavy-underline';
+          u.appendChild(range.extractContents());
+          range.insertNode(u);
+        }
+      } else if (type === 'bold') {
+        document.execCommand('bold');
+      } else if (type === 'italic') {
+        document.execCommand('italic');
+      } else if (type === 'underline') {
+        document.execCommand('underline');
+      } else if (type === 'strike') {
+        document.execCommand('strikeThrough');
+      } else if (type === 'code') {
+        const code = document.createElement('code');
+        code.className = 'inline-code';
+        code.appendChild(range.extractContents());
+        range.insertNode(code);
+      }
+
+      // 触发 blur 使 TodoView 将更新后的 HTML 转换为 Markdown 并同步给后端
+      editableContainer.dispatchEvent(new FocusEvent('blur', { bubbles: false }));
+      return;
+    }
+  }
+
+  // 2. 如果是在 input / textarea 中
+  const [prefix, suffix] = FORMAT_WRAPPERS[type];
+  let el = lastActiveInputEl;
+
+  if (!el || !document.body.contains(el)) {
+    const active = document.activeElement as HTMLElement | null;
+    if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) {
+      el = active as HTMLInputElement | HTMLTextAreaElement;
+    } else {
+      el = (document.querySelector('.todo-input-field') ||
+        document.querySelector('.new-todo-input') ||
+        document.querySelector('.memo-textarea') ||
+        document.querySelector('.secret-textarea')) as HTMLInputElement | HTMLTextAreaElement | null;
+    }
+  }
+
+  if (!el) return;
+
+  el.focus();
+  const start = el.selectionStart ?? 0;
+  const end = el.selectionEnd ?? 0;
+  const val = el.value;
+
+  if (start !== end) {
+    const selected = val.substring(start, end);
+    let newVal: string;
+    let newStart: number;
+    let newEnd: number;
+
+    if (
+      selected.startsWith(prefix) &&
+      selected.endsWith(suffix) &&
+      selected.length >= prefix.length + suffix.length
+    ) {
+      const unwrapped = selected.slice(prefix.length, -suffix.length);
+      newVal = val.substring(0, start) + unwrapped + val.substring(end);
+      newStart = start;
+      newEnd = start + unwrapped.length;
+    } else {
+      const wrapped = `${prefix}${selected}${suffix}`;
+      newVal = val.substring(0, start) + wrapped + val.substring(end);
+      newStart = start;
+      newEnd = start + wrapped.length;
+    }
+
+    el.value = newVal;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.setSelectionRange(newStart, newEnd);
+  } else {
+    const placeholder = '内容';
+    const insertion = `${prefix}${placeholder}${suffix}`;
+    const newVal = val.substring(0, start) + insertion + val.substring(end);
+    el.value = newVal;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.setSelectionRange(start + prefix.length, start + prefix.length + placeholder.length);
+  }
+}
+
 function handleKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') {
     closeMenus();
@@ -811,9 +1045,28 @@ function handleKeydown(e: KeyboardEvent) {
     isTimePickerOpen.value = false;
     isEditTabDrawerOpen.value = false;
   }
-  if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
     e.preventDefault();
     handleUndo();
+  }
+  if (e.ctrlKey || e.metaKey) {
+    if (e.key.toLowerCase() === 'b') {
+      e.preventDefault();
+      applyFormat('bold');
+    } else if (e.key.toLowerCase() === 'i') {
+      e.preventDefault();
+      applyFormat('italic');
+    } else if (e.key.toLowerCase() === 'u') {
+      e.preventDefault();
+      if (e.shiftKey) {
+        applyFormat('wavy');
+      } else {
+        applyFormat('underline');
+      }
+    } else if (e.shiftKey && (e.key.toLowerCase() === 's' || e.key.toLowerCase() === 'x')) {
+      e.preventDefault();
+      applyFormat('strike');
+    }
   }
 }
 
@@ -920,6 +1173,12 @@ onMounted(async () => {
   initData();
   window.addEventListener('keydown', handleKeydown);
   window.addEventListener('mouseup', handleWindowMouseUp);
+  window.addEventListener('mouseup', handleSelectionChange);
+  window.addEventListener('keyup', handleSelectionChange);
+  window.addEventListener('focusin', handleFocusIn);
+  window.addEventListener('select', handleSelectionChange, true);
+  window.addEventListener('input', handleSelectionChange, true);
+  document.addEventListener('selectionchange', handleSelectionChange);
 
   try {
     const win = getCurrentWebviewWindow();
@@ -953,6 +1212,12 @@ onMounted(async () => {
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeydown);
   window.removeEventListener('mouseup', handleWindowMouseUp);
+  window.removeEventListener('mouseup', handleSelectionChange);
+  window.removeEventListener('keyup', handleSelectionChange);
+  window.removeEventListener('focusin', handleFocusIn);
+  window.removeEventListener('select', handleSelectionChange, true);
+  window.removeEventListener('input', handleSelectionChange, true);
+  document.removeEventListener('selectionchange', handleSelectionChange);
   if (unlistenMoved) unlistenMoved();
   if (unlistenStateRefreshed) unlistenStateRefreshed();
   if (collapseTimer) clearTimeout(collapseTimer);
@@ -1032,6 +1297,85 @@ onUnmounted(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.zen-footer-fmt {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+  background: rgba(0, 0, 0, 0.04);
+  padding: 1px 3px;
+  border-radius: 4px;
+  border: 1px solid rgba(0, 0, 0, 0.05);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(2px);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.zen-footer:hover .zen-footer-fmt,
+.zen-footer-fmt.is-live {
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  transform: translateY(0) !important;
+}
+
+.fmt-btn {
+  width: 17px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: #64748b;
+  font-size: 10px;
+  border-radius: 3px;
+  cursor: pointer;
+  padding: 0;
+  line-height: 1;
+  transition: all 0.1s ease;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+.fmt-btn:hover {
+  background: rgba(139, 92, 246, 0.15);
+  color: #7c3aed;
+  transform: scale(1.08);
+}
+
+.fmt-btn:active {
+  transform: scale(0.95);
+}
+
+.fmt-btn.fmt-wavy {
+  font-size: 9px;
+  color: #f43f5e;
+}
+
+.fmt-btn.fmt-wavy:hover {
+  background: rgba(244, 63, 94, 0.15);
+  color: #e11d48;
+}
+
+.fmt-btn.fmt-bold {
+  font-weight: 800;
+  font-size: 10px;
+}
+
+.fmt-btn.fmt-italic {
+  font-family: serif;
+  font-style: italic;
+  font-size: 10.5px;
+}
+
+.fmt-btn.fmt-code {
+  font-family: monospace;
+  font-size: 11px;
+  font-weight: 700;
 }
 
 .footer-brand {

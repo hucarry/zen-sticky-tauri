@@ -91,13 +91,18 @@ pub fn set_due(state: &mut AppState, id: &str, due: Option<NaiveDateTime>) -> bo
 }
 
 pub fn toggle_pinned(state: &mut AppState, id: &str) -> bool {
-    match find_mut(state, id) {
-        Some(item) => {
-            item.is_pinned = !item.is_pinned;
-            true
-        }
-        None => false,
+    let Some((c, i)) = locate(state, id) else {
+        return false;
+    };
+    let list = &mut state.categories[c].todo_items;
+    let will_pin = !list[i].is_pinned;
+    list[i].is_pinned = will_pin;
+
+    if will_pin {
+        let item = list.remove(i);
+        list.insert(0, item);
     }
+    true
 }
 
 pub fn move_todo(state: &mut AppState, id: &str, delta: i32) -> bool {
@@ -127,6 +132,21 @@ pub fn reorder_todo(state: &mut AppState, from: &str, to: &str) -> bool {
     let list = &mut state.categories[cf].todo_items;
     let item = list.remove(i);
     list.insert(j, item);
+    true
+}
+
+pub fn move_todo_to_category(state: &mut AppState, todo_id: &str, target_cat_id: &str) -> bool {
+    let Some((src_cat_idx, item_idx)) = locate(state, todo_id) else {
+        return false;
+    };
+    let Some(target_cat_idx) = state.categories.iter().position(|c| c.id == target_cat_id) else {
+        return false;
+    };
+    if src_cat_idx == target_cat_idx {
+        return false;
+    }
+    let item = state.categories[src_cat_idx].todo_items.remove(item_idx);
+    state.categories[target_cat_idx].todo_items.push(item);
     true
 }
 
@@ -586,10 +606,13 @@ mod tests {
     #[test]
     fn pin_toggles_both_ways() {
         let mut s = fixture();
-        assert!(toggle_pinned(&mut s, "t0"));
-        assert!(find(&s, "t0").unwrap().is_pinned);
-        assert!(toggle_pinned(&mut s, "t0"));
-        assert!(!find(&s, "t0").unwrap().is_pinned);
+        assert_eq!(s.categories[0].todo_items[2].id, "t2");
+        assert!(toggle_pinned(&mut s, "t2"));
+        assert!(find(&s, "t2").unwrap().is_pinned);
+        assert_eq!(s.categories[0].todo_items[0].id, "t2");
+
+        assert!(toggle_pinned(&mut s, "t2"));
+        assert!(!find(&s, "t2").unwrap().is_pinned);
         assert!(!toggle_pinned(&mut s, "nope"));
     }
 }

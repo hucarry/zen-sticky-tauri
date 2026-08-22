@@ -88,3 +88,45 @@ export function renderMemoText(raw: string): string {
     return acc + separator + cur.html;
   }, '');
 }
+
+/**
+ * 将 contenteditable 中的 HTML DOM 结构无损还原为 Markdown 行内标记。
+ */
+export function domToMarkdown(root: HTMLElement | null): string {
+  if (!root) return '';
+
+  function walk(node: Node): string {
+    if (node.nodeType === Node.TEXT_NODE) {
+      return node.textContent || '';
+    }
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      const el = node as HTMLElement;
+      const tag = el.tagName.toLowerCase();
+      if (tag === 'br') return '\n';
+
+      let inner = '';
+      for (const child of Array.from(el.childNodes)) {
+        inner += walk(child);
+      }
+
+      if (tag === 'b' || tag === 'strong') return `**${inner}**`;
+      if (tag === 'i' || tag === 'em') return `*${inner}*`;
+      if (tag === 'u') {
+        if (el.classList.contains('wavy-underline')) return `~${inner}~`;
+        return `++${inner}++`;
+      }
+      if (el.classList.contains('wavy-underline')) return `~${inner}~`;
+      if (tag === 's' || tag === 'del' || tag === 'strike') return `~~${inner}~~`;
+      if (tag === 'code' || el.classList.contains('inline-code')) return `\`${inner}\``;
+      if (tag === 'div' || tag === 'p') return inner ? `\n${inner}` : '';
+      return inner;
+    }
+    return '';
+  }
+
+  let result = '';
+  for (const child of Array.from(root.childNodes)) {
+    result += walk(child);
+  }
+  return result.trim().replace(/\n+/g, ' ');
+}

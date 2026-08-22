@@ -65,6 +65,7 @@ pub fn run() {
             commands::set_todo_due,
             commands::toggle_todo_pin,
             commands::move_todo,
+            commands::move_todo_to_category,
             commands::reorder_todo,
             commands::clear_completed,
             commands::toggle_completed_collapsed,

@@ -140,13 +140,13 @@
             </div>
 
             <!-- 子任务文本 -->
+            <!-- eslint-disable-next-line vue/no-v-html -->
             <span
               class="subtask-text-span"
               contenteditable="true"
               @blur="handleSubtaskTextBlur(item.id, st.id, $event)"
-            >
-              {{ st.text }}
-            </span>
+              v-html="renderTodoText(st.text)"
+            ></span>
 
             <!-- 删除子任务 -->
             <button
@@ -220,7 +220,7 @@
 import { ref, computed } from 'vue';
 import { Check, Clock, ListTree, Pin, X, ChevronDown } from 'lucide-vue-next';
 import type { TodoItem } from '../types';
-import { renderTodoText } from '../lib/markup';
+import { renderTodoText, domToMarkdown } from '../lib/markup';
 
 const props = defineProps<{
   todoItems: TodoItem[];
@@ -258,13 +258,13 @@ function handleAdd() {
 
 function handleTextBlur(id: string, event: FocusEvent) {
   const target = event.target as HTMLElement;
-  const newText = target.innerText.trim();
+  const newText = domToMarkdown(target);
   emit('update-text', id, newText);
 }
 
 function handleSubtaskTextBlur(id: string, subtaskId: string, event: FocusEvent) {
   const target = event.target as HTMLElement;
-  const newText = target.innerText.trim();
+  const newText = domToMarkdown(target);
   emit('update-subtask-text', id, subtaskId, newText);
 }
 

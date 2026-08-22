@@ -72,9 +72,18 @@
 
             <!-- 内容与时间 -->
             <div class="timeline-node-body">
-              <div class="timeline-item-title">{{ row.text }}</div>
+              <!-- eslint-disable-next-line vue/no-v-html -->
+              <div class="timeline-item-title" v-html="renderTodoText(row.text)"></div>
               <div class="timeline-meta-line">
-                <span v-if="row.cat_name" class="cat-tag">{{ row.cat_name }}</span>
+                <button
+                  v-if="row.cat_name"
+                  class="cat-tag clickable"
+                  title="点击切换所属待办分类"
+                  @click.stop="openCategoryPicker(row, $event)"
+                >
+                  {{ row.cat_name }}
+                  <span class="cat-tag-arrow">▾</span>
+                </button>
                 <button
                   class="due-tag"
                   :class="{ 'is-overdue': row.is_overdue }"
@@ -90,18 +99,47 @@
 
       <p v-if="groups.length === 0" class="timeline-empty">当前筛选下没有日程</p>
     </div>
+
+    <!-- 切换分类浮层弹窗 -->
+    <div
+      v-if="activeRowForCatPicker"
+      class="cat-picker-overlay"
+      @click="activeRowForCatPicker = null"
+    >
+      <div
+        class="cat-picker-popover"
+        :style="{ top: `${catPickerPos.top}px`, left: `${catPickerPos.left}px` }"
+        @click.stop
+      >
+        <div class="cat-picker-header">移动到待办分类</div>
+        <div class="cat-picker-list">
+          <button
+            v-for="cat in categories"
+            :key="cat.id"
+            class="cat-picker-item"
+            :class="{ active: cat.id === activeRowForCatPicker.cat_id }"
+            @click="selectCategory(cat)"
+          >
+            <span class="cat-picker-name">{{ cat.name }}</span>
+            <Check v-if="cat.id === activeRowForCatPicker.cat_id" :size="11" class="check-icon" />
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue';
 import { Plus, Check } from 'lucide-vue-next';
-import type { Preset, TimelineGroup } from '../types';
+import type { Category, Preset, TimelineGroup, TimelineRow } from '../types';
+import { renderTodoText } from '../lib/markup';
 
 defineProps<{
   groups: TimelineGroup[];
   currentPeriod: string;
   presets: Preset[];
+  categories: Category[];
 }>();
 
 const emit = defineEmits<{
@@ -109,6 +147,7 @@ const emit = defineEmits<{
   (e: 'toggle-todo', id: string): void;
   (e: 'open-time-picker', id: string, due: string | null): void;
   (e: 'add-timeline-item', text: string, due: string | null): void;
+  (e: 'move-todo-to-category', todoId: string, targetCatId: string, catName: string): void;
 }>();
 
 const periods = [
@@ -121,6 +160,25 @@ const periods = [
 
 const isAdding = ref(false);
 const newText = ref('');
+const activeRowForCatPicker = ref<TimelineRow | null>(null);
+const catPickerPos = ref<{ top: number; left: number }>({ top: 0, left: 0 });
+
+function openCategoryPicker(row: TimelineRow, event: MouseEvent) {
+  const btn = event.currentTarget as HTMLElement;
+  const rect = btn.getBoundingClientRect();
+  catPickerPos.value = {
+    top: rect.bottom + 4,
+    left: Math.max(6, Math.min(rect.left, window.innerWidth - 130)),
+  };
+  activeRowForCatPicker.value = row;
+}
+
+function selectCategory(cat: Category) {
+  if (activeRowForCatPicker.value) {
+    emit('move-todo-to-category', activeRowForCatPicker.value.id, cat.id, cat.name);
+    activeRowForCatPicker.value = null;
+  }
+}
 const selectedDue = ref<string | null>(null);
 
 function selectPreset(preset: Preset) {
@@ -329,6 +387,100 @@ function submitAdd() {
   color: var(--text-muted);
   padding: 0.5px 3px;
   border-radius: 3px;
+}
+
+.cat-tag.clickable {
+  cursor: pointer;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  transition: all 0.12s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font: inherit;
+}
+
+.cat-tag.clickable:hover {
+  background: rgba(139, 92, 246, 0.15);
+  color: #7c3aed;
+  border-color: rgba(139, 92, 246, 0.3);
+}
+
+.cat-tag-arrow {
+  font-size: 7px;
+  opacity: 0.6;
+}
+
+.cat-picker-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: transparent;
+}
+
+.cat-picker-popover {
+  position: fixed;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.15);
+  min-width: 110px;
+  max-width: 160px;
+  padding: 4px;
+  z-index: 101;
+  animation: slide-up 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.cat-picker-header {
+  font-size: 9px;
+  font-weight: 700;
+  color: #94a3b8;
+  padding: 3px 6px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.04);
+  margin-bottom: 2px;
+}
+
+.cat-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.cat-picker-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 6px;
+  font-size: 10px;
+  color: #334155;
+  border: none;
+  background: transparent;
+  border-radius: 4px;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.1s ease;
+  width: 100%;
+}
+
+.cat-picker-item:hover {
+  background: rgba(139, 92, 246, 0.1);
+  color: #7c3aed;
+}
+
+.cat-picker-item.active {
+  font-weight: 700;
+  color: #7c3aed;
+  background: rgba(139, 92, 246, 0.08);
+}
+
+.cat-picker-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.check-icon {
+  color: #7c3aed;
+  flex-shrink: 0;
 }
 
 .due-tag {

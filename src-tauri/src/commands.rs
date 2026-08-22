@@ -142,7 +142,9 @@ pub fn toggle_pin(window: WebviewWindow, app_state: State<'_, AppStateWrapper>) 
     let is_pinned = guard.is_pinned;
     let _ = storage::save_app_state(&guard);
 
-    let _ = window.set_always_on_top(is_pinned);
+    if let Err(err) = window.set_always_on_top(is_pinned) {
+        eprintln!("Failed to set_always_on_top({is_pinned}): {err}");
+    }
     is_pinned
 }
 
@@ -220,6 +222,18 @@ pub fn reorder_todo(
 ) -> AppState {
     mutate_and_save(&app_state, |state| {
         actions::reorder_todo(state, &from_id, &to_id);
+    });
+    app_state.snapshot()
+}
+
+#[tauri::command]
+pub fn move_todo_to_category(
+    todo_id: String,
+    target_cat_id: String,
+    app_state: State<'_, AppStateWrapper>,
+) -> AppState {
+    mutate_and_save(&app_state, |state| {
+        actions::move_todo_to_category(state, &todo_id, &target_cat_id);
     });
     app_state.snapshot()
 }

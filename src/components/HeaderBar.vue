@@ -16,13 +16,13 @@
       </span>
     </div>
 
-    <div class="header-actions">
+    <div class="header-actions" @mousedown.stop>
       <!-- 锁屏按钮 (仅私密分类显示) -->
       <button
         v-if="catType === 'secret'"
         class="header-action-btn btn-rose"
         title="立即锁定私密便签"
-        @click="$emit('lock-secret')"
+        @click.stop="$emit('lock-secret')"
       >
         <Lock :size="11" />
       </button>
@@ -37,7 +37,7 @@
       </button>
 
       <!-- 切换主题 -->
-      <button class="header-action-btn" title="切换主题" @click="$emit('next-theme')">
+      <button class="header-action-btn" title="切换主题" @click.stop="$emit('next-theme')">
         <Contrast :size="11" />
       </button>
 
@@ -45,19 +45,19 @@
       <button
         class="header-action-btn"
         :class="{ 'is-active': isPinned }"
-        title="固定置顶"
-        @click="$emit('toggle-pin')"
+        :title="isPinned ? '取消固定置顶' : '固定置顶'"
+        @click.stop="$emit('toggle-pin')"
       >
         <Pin :size="11" :class="{ 'pin-rotated': !isPinned }" />
       </button>
 
       <!-- 最小化 -->
-      <button class="header-action-btn" title="最小化" @click="$emit('minimize')">
+      <button class="header-action-btn" title="最小化" @click.stop="$emit('minimize')">
         <Minus :size="11" />
       </button>
 
       <!-- 关闭 -->
-      <button class="header-action-btn btn-danger" title="关闭" @click="$emit('close')">
+      <button class="header-action-btn btn-danger" title="关闭" @click.stop="$emit('close')">
         <X :size="11" />
       </button>
     </div>
@@ -179,6 +179,8 @@ const badgeText = computed(() => {
   align-items: center;
   gap: 2px;
   flex-shrink: 0;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
 }
 
 .header-action-btn {
@@ -193,6 +195,8 @@ const badgeText = computed(() => {
   border-radius: 4px;
   cursor: pointer;
   transition: all 0.12s ease;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
 }
 
 .header-action-btn:hover {

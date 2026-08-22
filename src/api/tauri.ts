@@ -39,6 +39,8 @@ export const api = {
   setTodoDue: (id: string, due: string | null) => invoke<AppState>('set_todo_due', { id, due }),
   toggleTodoPin: (id: string) => invoke<AppState>('toggle_todo_pin', { id }),
   moveTodo: (id: string, delta: number) => invoke<AppState>('move_todo', { id, delta }),
+  moveTodoToCategory: (todoId: string, targetCatId: string) =>
+    invoke<AppState>('move_todo_to_category', { todoId, targetCatId }),
   reorderTodo: (fromId: string, toId: string) => invoke<AppState>('reorder_todo', { fromId, toId }),
   clearCompleted: () => invoke<AppState>('clear_completed'),
   toggleCompletedCollapsed: () => invoke<AppState>('toggle_completed_collapsed'),
