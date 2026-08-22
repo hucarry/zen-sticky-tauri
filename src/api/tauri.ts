@@ -54,6 +54,7 @@ export const api = {
     invoke<AppState>('update_subtask_text', { id, subtaskId, text }),
   createCategory: (kind: string) => invoke<AppState>('create_category', { kind }),
   deleteCategory: (index: number) => invoke<AppState>('delete_category', { index }),
+  toggleTimelineTab: () => invoke<AppState>('toggle_timeline_tab'),
   toggleSecretTab: () => invoke<AppState>('toggle_secret_tab'),
   renameCategory: (index: number, name: string) =>
     invoke<AppState>('rename_category', { index, name }),

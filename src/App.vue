@@ -178,7 +178,10 @@
           <span class="drawer-title">新建便签分类</span>
           <button class="btn-close-drawer" @click="isNewCategoryMenuOpen = false">&times;</button>
         </div>
-        <div class="cat-type-grid" :class="{ 'has-secret-restore': isSecretTabHidden }">
+        <div
+          class="cat-type-grid"
+          :class="{ 'has-secret-restore': isSecretTabHidden || isTimelineTabHidden }"
+        >
           <button class="type-card type-todo" @click="handleCreateCategory('todo')">
             <span class="type-icon">📝</span>
             <div class="type-info">
@@ -191,6 +194,17 @@
             <div class="type-info">
               <span class="type-title">便签记事</span>
               <span class="type-desc">Markdown 笔记</span>
+            </div>
+          </button>
+          <button
+            v-if="isTimelineTabHidden"
+            class="type-card type-timeline"
+            @click="handleToggleTimelineTab"
+          >
+            <span class="type-icon">📅</span>
+            <div class="type-info">
+              <span class="type-title">显示日程时间轴</span>
+              <span class="type-desc">恢复左侧标签</span>
             </div>
           </button>
           <button
@@ -255,6 +269,20 @@
             </button>
           </div>
         </div>
+
+        <!-- 唯一标签支持在抽屉中快速隐藏 -->
+        <div
+          v-if="editingCategory?.cat_type === 'timeline' || editingCategory?.cat_type === 'secret'"
+          class="drawer-hide-section"
+        >
+          <button class="btn-drawer-hide" @click="handleHideFromDrawer">
+            {{
+              editingCategory?.cat_type === 'timeline'
+                ? '📅 隐藏日程时间轴标签'
+                : '🔒 隐藏私密备忘标签'
+            }}
+          </button>
+        </div>
       </div>
 
       <!-- 更多操作菜单 -->
@@ -267,13 +295,21 @@
         <div class="menu-row" @click="handleExportBackup">📤 导出数据备份 (JSON)</div>
         <div class="menu-row" @click="triggerImport">📥 导入数据备份</div>
         <div class="menu-sep"></div>
-        <!-- 私密备忘录只提供隐藏/显示标签，不能删除 -->
-        <template v-if="currentCategory?.cat_type === 'secret'">
+        <!-- 时间轴与私密备忘录只提供隐藏/显示标签，不能删除 -->
+        <template v-if="currentCategory?.cat_type === 'timeline'">
+          <div class="menu-row text-warning" @click="handleToggleTimelineTab">
+            📅 隐藏日程时间轴标签
+          </div>
+        </template>
+        <template v-else-if="currentCategory?.cat_type === 'secret'">
           <div class="menu-row text-warning" @click="handleToggleSecretTab">
             🔒 隐藏私密备忘标签
           </div>
         </template>
         <template v-else>
+          <div v-if="isTimelineTabHidden" class="menu-row" @click="handleToggleTimelineTab">
+            📅 显示日程时间轴标签
+          </div>
           <div v-if="isSecretTabHidden" class="menu-row" @click="handleToggleSecretTab">
             🔒 显示私密备忘标签
           </div>
@@ -297,7 +333,9 @@
           </div>
           <div class="confirm-actions">
             <button class="btn-modal btn-cancel" @click="isDeleteConfirmOpen = false">取消</button>
-            <button class="btn-modal btn-danger-confirm" @click="confirmDeleteCategory">确认删除</button>
+            <button class="btn-modal btn-danger-confirm" @click="confirmDeleteCategory">
+              确认删除
+            </button>
           </div>
         </div>
       </div>
@@ -377,6 +415,14 @@ const currentCategory = computed(() => {
   if (!state.value.categories || state.value.categories.length === 0) return null;
   const idx = Math.min(state.value.active_index, state.value.categories.length - 1);
   return state.value.categories[idx];
+});
+
+const timelineCategory = computed(() => {
+  return state.value.categories.find(c => c.cat_type === 'timeline');
+});
+
+const isTimelineTabHidden = computed(() => {
+  return timelineCategory.value ? !!timelineCategory.value.is_hidden : false;
 });
 
 const secretCategory = computed(() => {
@@ -535,6 +581,16 @@ async function handleTabContextMenu(cat: Category, index: number) {
 
 function closeEditTabDrawer() {
   isEditTabDrawerOpen.value = false;
+}
+
+function handleHideFromDrawer() {
+  const cat = editingCategory.value;
+  closeEditTabDrawer();
+  if (cat?.cat_type === 'timeline') {
+    handleToggleTimelineTab();
+  } else if (cat?.cat_type === 'secret') {
+    handleToggleSecretTab();
+  }
 }
 
 async function handleSaveTabName() {
@@ -730,8 +786,12 @@ async function handleCreateCategory(kind: string) {
 function handleDeleteCategory() {
   closeMenus();
   if (!currentCategory.value) return;
+  if (currentCategory.value.cat_type === 'timeline') {
+    showToast('日程时间轴为唯一便签，只能隐藏标签，不能删除');
+    return;
+  }
   if (currentCategory.value.cat_type === 'secret') {
-    showToast('私密备忘录不能删除，可在菜单中隐藏标签');
+    showToast('私密备忘录为唯一便签，只能隐藏标签，不能删除');
     return;
   }
   if (state.value.categories.length <= 1) {
@@ -747,6 +807,21 @@ async function confirmDeleteCategory() {
   showToast('分类已删除', async () => {
     state.value = await api.undo();
   });
+}
+
+async function handleToggleTimelineTab() {
+  closeMenus();
+  try {
+    const wasHidden = isTimelineTabHidden.value;
+    state.value = await api.toggleTimelineTab();
+    if (wasHidden) {
+      showToast('已恢复显示日程时间轴标签');
+    } else {
+      showToast('已隐藏日程时间轴标签');
+    }
+  } catch (err: unknown) {
+    showToast(`操作失败: ${err}`);
+  }
 }
 
 async function handleToggleSecretTab() {
@@ -945,10 +1020,8 @@ function applyFormat(type: FormatType) {
 
     if (editableContainer) {
       if (type === 'wavy') {
-        const parentWavy = (
-          sel.anchorNode?.parentElement?.closest('.wavy-underline') ||
-          sel.focusNode?.parentElement?.closest('.wavy-underline')
-        ) as HTMLElement | null;
+        const parentWavy = (sel.anchorNode?.parentElement?.closest('.wavy-underline') ||
+          sel.focusNode?.parentElement?.closest('.wavy-underline')) as HTMLElement | null;
 
         if (parentWavy) {
           const text = parentWavy.textContent || '';
@@ -992,7 +1065,8 @@ function applyFormat(type: FormatType) {
       el = (document.querySelector('.todo-input-field') ||
         document.querySelector('.new-todo-input') ||
         document.querySelector('.memo-textarea') ||
-        document.querySelector('.secret-textarea')) as HTMLInputElement | HTMLTextAreaElement | null;
+        document.querySelector('.secret-textarea')) as
+        HTMLInputElement | HTMLTextAreaElement | null;
     }
   }
 
@@ -1312,7 +1386,9 @@ onUnmounted(() => {
   opacity: 0;
   pointer-events: none;
   transform: translateY(2px);
-  transition: opacity 0.15s ease, transform 0.15s ease;
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease;
 }
 
 .zen-footer:hover .zen-footer-fmt,
@@ -1614,6 +1690,41 @@ onUnmounted(() => {
   color: #64748b;
 }
 
+.type-timeline {
+  background: #f0fdf4;
+}
+
+.type-timeline:hover {
+  background: #dcfce7;
+  border-color: #4ade80;
+}
+
+.drawer-hide-section {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 2px;
+  border-top: 1px solid rgba(0, 0, 0, 0.05);
+  padding-top: 6px;
+}
+
+.btn-drawer-hide {
+  background: #fef2f2;
+  color: #ef4444;
+  border: 1px solid rgba(239, 68, 68, 0.25);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.btn-drawer-hide:hover {
+  background: #fee2e2;
+  color: #dc2626;
+  border-color: rgba(220, 38, 38, 0.4);
+}
+
 /* 更多菜单 */
 .more-context-menu {
   position: absolute;
@@ -1704,7 +1815,9 @@ onUnmounted(() => {
   background: #ffffff;
   border-radius: 12px;
   padding: 14px 16px;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.18), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  box-shadow:
+    0 10px 25px -5px rgba(0, 0, 0, 0.18),
+    0 8px 10px -6px rgba(0, 0, 0, 0.1);
   border: 1px solid rgba(0, 0, 0, 0.08);
   width: 100%;
   max-width: 250px;

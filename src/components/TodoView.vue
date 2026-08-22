@@ -140,13 +140,14 @@
             </div>
 
             <!-- 子任务文本 -->
-            <!-- eslint-disable-next-line vue/no-v-html -->
+            <!-- eslint-disable vue/no-v-html -->
             <span
               class="subtask-text-span"
               contenteditable="true"
               @blur="handleSubtaskTextBlur(item.id, st.id, $event)"
               v-html="renderTodoText(st.text)"
             ></span>
+            <!-- eslint-enable vue/no-v-html -->
 
             <!-- 删除子任务 -->
             <button

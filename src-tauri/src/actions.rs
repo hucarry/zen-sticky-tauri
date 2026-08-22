@@ -252,13 +252,44 @@ pub fn delete_category(state: &mut AppState, idx: usize) -> Option<Category> {
     if state.categories.len() <= 1 || idx >= state.categories.len() {
         return None;
     }
-    // 私密备忘录禁止删除，只能隐藏/显示标签
-    if state.categories[idx].cat_type == CategoryType::Secret {
+    // 唯一分类（私密备忘录、日程时间轴）禁止删除，只能隐藏/显示标签
+    if state.categories[idx].cat_type.is_unique() {
         return None;
     }
     let removed = state.categories.remove(idx);
     state.clamp_active();
     Some(removed)
+}
+
+pub fn toggle_timeline_visibility(state: &mut AppState) -> bool {
+    if let Some(idx) = state
+        .categories
+        .iter()
+        .position(|c| c.cat_type == CategoryType::Timeline)
+    {
+        let new_hidden = !state.categories[idx].is_hidden;
+        state.categories[idx].is_hidden = new_hidden;
+        if new_hidden {
+            if state.active_index == idx {
+                if let Some(first_visible) = state.categories.iter().position(|c| !c.is_hidden) {
+                    state.active_index = first_visible;
+                }
+            }
+        } else {
+            state.active_index = idx;
+        }
+        !new_hidden
+    } else {
+        let mut cat = Category::new(
+            CategoryType::Timeline,
+            CategoryType::Timeline.default_name(),
+            default_theme(CategoryType::Timeline),
+        );
+        cat.is_hidden = false;
+        state.categories.push(cat);
+        state.active_index = state.categories.len() - 1;
+        true
+    }
 }
 
 pub fn toggle_secret_visibility(state: &mut AppState) -> bool {
@@ -515,22 +546,27 @@ mod tests {
     }
 
     #[test]
-    fn unique_types_come_back_after_being_deleted() {
+    fn unique_categories_cannot_be_deleted() {
         let mut s = fixture();
-        assert!(create_category(&mut s, CategoryType::Timeline).is_none());
-
-        delete_category(&mut s, 2).expect("时间线分类应可删除");
-        let idx = create_category(&mut s, CategoryType::Timeline).expect("删掉之后应能重建");
-        assert_eq!(s.categories[idx].cat_type, CategoryType::Timeline);
-        assert_eq!(s.categories[idx].name, "日程时间轴");
-        assert!(!s.categories[idx].name.contains('◷'));
+        // s.categories[2] 是时间线，s.categories[3] 是私密备忘
+        assert!(delete_category(&mut s, 2).is_none());
+        assert!(delete_category(&mut s, 3).is_none());
+        assert_eq!(s.categories.len(), 4);
     }
 
     #[test]
-    fn secret_category_cannot_be_deleted() {
+    fn timeline_category_visibility_toggles() {
         let mut s = fixture();
-        assert!(delete_category(&mut s, 3).is_none());
-        assert_eq!(s.categories.len(), 4);
+        s.active_index = 2;
+        // 隐藏
+        assert!(!toggle_timeline_visibility(&mut s));
+        assert!(s.categories[2].is_hidden);
+        assert_eq!(s.active_index, 0);
+
+        // 显示
+        assert!(toggle_timeline_visibility(&mut s));
+        assert!(!s.categories[2].is_hidden);
+        assert_eq!(s.active_index, 2);
     }
 
     #[test]
@@ -552,9 +588,14 @@ mod tests {
 
     #[test]
     fn the_last_category_cannot_be_deleted() {
-        let mut s = fixture();
-        assert!(delete_category(&mut s, 0).is_some());
-        assert!(delete_category(&mut s, 0).is_some());
+        let mut s = AppState {
+            categories: vec![
+                Category::new(CategoryType::Todo, "待办1", 0),
+                Category::new(CategoryType::Todo, "待办2", 1),
+            ],
+            active_index: 0,
+            ..AppState::default()
+        };
         assert!(delete_category(&mut s, 0).is_some());
         assert_eq!(s.categories.len(), 1);
         assert!(delete_category(&mut s, 0).is_none());

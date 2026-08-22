@@ -325,6 +325,14 @@ pub fn delete_category(index: usize, app_state: State<'_, AppStateWrapper>) -> A
 }
 
 #[tauri::command]
+pub fn toggle_timeline_tab(app_state: State<'_, AppStateWrapper>) -> AppState {
+    mutate_and_save(&app_state, |state| {
+        actions::toggle_timeline_visibility(state);
+    });
+    app_state.snapshot()
+}
+
+#[tauri::command]
 pub fn toggle_secret_tab(app_state: State<'_, AppStateWrapper>) -> AppState {
     mutate_and_save(&app_state, |state| {
         actions::toggle_secret_visibility(state);
