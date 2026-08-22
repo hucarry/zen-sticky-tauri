@@ -17,6 +17,7 @@
       :active-index="state.active_index"
       :palettes="palettes"
       @select-category="handleSelectCategory"
+      @tab-contextmenu="handleTabContextMenu"
       @open-new-menu="isNewCategoryMenuOpen = !isNewCategoryMenuOpen"
     />
 
@@ -149,6 +150,56 @@
         </div>
       </div>
 
+      <!-- 标签右键设置抽屉 (修改名称与主题) -->
+      <div v-if="isEditTabDrawerOpen" class="edit-tab-drawer" @click.stop>
+        <div class="drawer-handle" @click="closeEditTabDrawer"></div>
+        <div class="drawer-header">
+          <span class="drawer-title">设置标签「{{ editingCategory?.name || '便签' }}」</span>
+          <button class="btn-close-drawer" @click="closeEditTabDrawer">&times;</button>
+        </div>
+
+        <!-- 标签名称输入 -->
+        <div class="edit-field">
+          <label class="field-label">标签名称</label>
+          <div class="field-input-row">
+            <input
+              v-model="editTabName"
+              type="text"
+              maxlength="20"
+              placeholder="请输入标签名称..."
+              class="edit-name-input"
+              @keydown.enter="handleSaveTabName"
+            />
+            <button class="btn-save-name" @click="handleSaveTabName">保存</button>
+          </div>
+        </div>
+
+        <!-- 主题配色选择 -->
+        <div class="edit-field">
+          <div class="field-label-row">
+            <label class="field-label">主题配色</label>
+            <button class="btn-reset-theme" @click="handleResetDefaultTheme">恢复默认</button>
+          </div>
+          <div class="theme-palette-grid">
+            <button
+              v-for="(p, pIdx) in palettes"
+              :key="p.id"
+              class="theme-color-btn"
+              :class="{ 'is-selected': pIdx === editingCategoryThemeIndex }"
+              :style="{
+                backgroundColor: p.bg,
+                borderColor: p.border,
+              }"
+              :title="p.name"
+              @click="handleSelectTabTheme(pIdx)"
+            >
+              <span class="theme-tab-dot" :style="{ backgroundColor: p.tab_color }"></span>
+              <span class="theme-name-text" :style="{ color: p.text }">{{ p.name }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
       <!-- 更多操作菜单 -->
       <div v-if="isMoreMenuOpen" class="more-context-menu" @click.stop>
         <div class="menu-row" @click="handleToggleAutoHide">
@@ -221,7 +272,15 @@ import SecretView from './components/SecretView.vue';
 import TimePickerModal from './components/TimePickerModal.vue';
 import ToastContainer, { type ToastItem } from './components/ToastContainer.vue';
 import { api } from './api/tauri';
-import type { AppState, PaletteDef, Preset, DockSide, DockState, TimelineGroup } from './types';
+import type {
+  AppState,
+  Category,
+  PaletteDef,
+  Preset,
+  DockSide,
+  DockState,
+  TimelineGroup,
+} from './types';
 import { todayLocalDateStr } from './lib/localdate';
 
 // State
@@ -246,6 +305,9 @@ const isNewCategoryMenuOpen = ref(false);
 const isMoreMenuOpen = ref(false);
 const isTimePickerOpen = ref(false);
 const isDeleteConfirmOpen = ref(false);
+const isEditTabDrawerOpen = ref(false);
+const editingCategoryIndex = ref<number>(0);
+const editTabName = ref('');
 const activeTodoIdForPicker = ref<string | null>(null);
 const activeTodoDue = ref<string | null>(null);
 const secretError = ref('');
@@ -265,6 +327,16 @@ const secretCategory = computed(() => {
 
 const isSecretTabHidden = computed(() => {
   return secretCategory.value ? !!secretCategory.value.is_hidden : true;
+});
+
+const editingCategory = computed(() => {
+  if (!state.value.categories || state.value.categories.length === 0) return null;
+  const idx = Math.min(editingCategoryIndex.value, state.value.categories.length - 1);
+  return state.value.categories[idx];
+});
+
+const editingCategoryThemeIndex = computed(() => {
+  return editingCategory.value?.theme_index ?? 0;
 });
 
 const activePalette = computed<PaletteDef>(() => {
@@ -387,6 +459,46 @@ async function handleSelectCategory(index: number) {
     secretError.value = '';
   }
   state.value = await api.setActiveCategory(index);
+}
+
+async function handleTabContextMenu(cat: Category, index: number) {
+  closeMenus();
+  editingCategoryIndex.value = index;
+  editTabName.value = cat.name;
+  if (state.value.active_index !== index) {
+    await handleSelectCategory(index);
+  }
+  isEditTabDrawerOpen.value = true;
+}
+
+function closeEditTabDrawer() {
+  isEditTabDrawerOpen.value = false;
+}
+
+async function handleSaveTabName() {
+  const trimmed = editTabName.value.trim();
+  if (!trimmed) {
+    showToast('标签名称不能为空');
+    return;
+  }
+  state.value = await api.renameCategory(editingCategoryIndex.value, trimmed);
+  showToast(`已重命名为「${trimmed}」`);
+  isEditTabDrawerOpen.value = false;
+}
+
+async function handleSelectTabTheme(themeIndex: number) {
+  state.value = await api.setCategoryTheme(editingCategoryIndex.value, themeIndex);
+}
+
+async function handleResetDefaultTheme() {
+  const cat = editingCategory.value;
+  if (!cat) return;
+  // 默认主题映射：secret -> 6, timeline -> 2, 其它 -> 4
+  let defaultIdx = 4;
+  if (cat.cat_type === 'secret') defaultIdx = 6;
+  else if (cat.cat_type === 'timeline') defaultIdx = 2;
+  state.value = await api.setCategoryTheme(editingCategoryIndex.value, defaultIdx);
+  showToast('已恢复默认主题配色');
 }
 
 watch(
@@ -657,6 +769,7 @@ function handleImportFile(e: Event) {
 function closeMenus() {
   isNewCategoryMenuOpen.value = false;
   isMoreMenuOpen.value = false;
+  isEditTabDrawerOpen.value = false;
 }
 
 let toastSeq = 0;
@@ -696,6 +809,7 @@ function handleKeydown(e: KeyboardEvent) {
     closeMenus();
     isDeleteConfirmOpen.value = false;
     isTimePickerOpen.value = false;
+    isEditTabDrawerOpen.value = false;
   }
   if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
     e.preventDefault();
@@ -962,6 +1076,146 @@ onUnmounted(() => {
   font-size: 11px;
   font-weight: 700;
   color: #1e293b;
+}
+
+/* 标签右键设置抽屉 */
+.edit-tab-drawer {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 24px;
+  background: #ffffff;
+  border: 1px solid rgba(139, 92, 246, 0.3);
+  border-radius: 12px;
+  padding: 10px 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: slide-up 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.edit-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field-label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.field-label {
+  font-size: 10px;
+  font-weight: 700;
+  color: #475569;
+}
+
+.btn-reset-theme {
+  border: none;
+  background: transparent;
+  font-size: 9.5px;
+  color: #8b5cf6;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 1px 4px;
+  border-radius: 4px;
+  transition: all 0.1s ease;
+}
+
+.btn-reset-theme:hover {
+  background: #f5f3ff;
+  color: #7c3aed;
+}
+
+.field-input-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.edit-name-input {
+  flex: 1;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 11px;
+  color: #1e293b;
+  outline: none;
+  background: #f8fafc;
+  transition: all 0.15s ease;
+}
+
+.edit-name-input:focus {
+  border-color: #8b5cf6;
+  background: #ffffff;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.15);
+}
+
+.btn-save-name {
+  height: 28px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 6px;
+  background: #8b5cf6;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.12s ease;
+}
+
+.btn-save-name:hover {
+  background: #7c3aed;
+}
+
+.theme-palette-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(62px, 1fr));
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.theme-color-btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1.5px solid transparent;
+  cursor: pointer;
+  font-size: 9.5px;
+  font-weight: 600;
+  transition: all 0.12s ease;
+  position: relative;
+}
+
+.theme-color-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+.theme-color-btn.is-selected {
+  border-color: #8b5cf6 !important;
+  box-shadow: 0 0 0 1.5px #8b5cf6;
+}
+
+.theme-tab-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.theme-name-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .btn-close-drawer {

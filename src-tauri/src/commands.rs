@@ -122,6 +122,20 @@ pub fn set_theme(theme_index: usize, app_state: State<'_, AppStateWrapper>) -> A
 }
 
 #[tauri::command]
+pub fn set_category_theme(
+    index: usize,
+    theme_index: usize,
+    app_state: State<'_, AppStateWrapper>,
+) -> AppState {
+    mutate_and_save(&app_state, |state| {
+        if let Some(cat) = state.categories.get_mut(index) {
+            cat.theme_index = theme_index % PALETTES.len();
+        }
+    });
+    app_state.snapshot()
+}
+
+#[tauri::command]
 pub fn toggle_pin(window: WebviewWindow, app_state: State<'_, AppStateWrapper>) -> bool {
     let mut guard = app_state.state.lock().unwrap();
     guard.is_pinned = !guard.is_pinned;

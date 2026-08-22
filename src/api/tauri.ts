@@ -29,6 +29,8 @@ export const api = {
   setActiveCategory: (index: number) => invoke<AppState>('set_active_category', { index }),
   nextTheme: () => invoke<AppState>('next_theme'),
   setTheme: (themeIndex: number) => invoke<AppState>('set_theme', { themeIndex }),
+  setCategoryTheme: (index: number, themeIndex: number) =>
+    invoke<AppState>('set_category_theme', { index, themeIndex }),
   togglePin: () => invoke<boolean>('toggle_pin'),
   addTodo: (text: string) => invoke<AppState>('add_todo', { text }),
   toggleTodo: (id: string) => invoke<AppState>('toggle_todo', { id }),

@@ -9,6 +9,7 @@
           :style="{ backgroundColor: getTabColor(cat, index) }"
           :title="cat.name"
           @click="$emit('select-category', index)"
+          @contextmenu.prevent="$emit('tab-contextmenu', cat, index)"
         >
           <!-- Tab Type Icon -->
           <span class="zen-tab-icon">
@@ -45,6 +46,7 @@ const props = defineProps<{
 
 defineEmits<{
   (e: 'select-category', index: number): void;
+  (e: 'tab-contextmenu', cat: Category, index: number): void;
   (e: 'open-new-menu'): void;
 }>();
 

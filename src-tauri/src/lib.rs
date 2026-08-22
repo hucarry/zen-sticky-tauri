@@ -56,6 +56,7 @@ pub fn run() {
             commands::set_active_category,
             commands::next_theme,
             commands::set_theme,
+            commands::set_category_theme,
             commands::toggle_pin,
             commands::add_todo,
             commands::toggle_todo,
