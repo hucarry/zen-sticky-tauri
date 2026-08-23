@@ -46,3 +46,7 @@ src-tauri/gen/schemas/
 dist_release/
 *.exe
 
+# Prototypes & design scratchpad
+原型设计/
+
+
