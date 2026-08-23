@@ -19,6 +19,31 @@
       </button>
     </div>
 
+    <!--
+      来源分类筛选。后端 timeline_scope 与 get_timeline_groups 早就实现了，但一直
+      没有任何界面入口 —— 用户没有办法把时间轴收窄到单个待办清单。
+      只有一个待办分类时「全部」和它本身等价，不必占一行。
+    -->
+    <div v-if="categories.length > 1" class="scope-pills-bar">
+      <button
+        class="scope-pill-btn"
+        :class="{ active: activeScope === 'all' }"
+        @click="$emit('update-scope', 'all')"
+      >
+        全部分类
+      </button>
+      <button
+        v-for="cat in categories"
+        :key="cat.id"
+        class="scope-pill-btn"
+        :class="{ active: activeScope === cat.id }"
+        :title="cat.name"
+        @click="$emit('update-scope', cat.id)"
+      >
+        {{ cat.name }}
+      </button>
+    </div>
+
     <!-- 快速新增日程面板 -->
     <div v-if="isAdding" class="timeline-quick-add-box">
       <input
@@ -130,25 +155,34 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { Plus, Check } from 'lucide-vue-next';
 import type { Category, Preset, TimelineGroup, TimelineRow } from '../types';
 import { renderTodoText } from '../lib/markup';
 
-defineProps<{
+const props = defineProps<{
   groups: TimelineGroup[];
   currentPeriod: string;
+  currentScope: string;
   presets: Preset[];
   categories: Category[];
 }>();
 
 const emit = defineEmits<{
   (e: 'update-period', period: string): void;
+  (e: 'update-scope', scope: string): void;
   (e: 'toggle-todo', id: string): void;
   (e: 'open-time-picker', id: string, due: string | null): void;
   (e: 'add-timeline-item', text: string, due: string | null): void;
   (e: 'move-todo-to-category', todoId: string, targetCatId: string, catName: string): void;
 }>();
+
+// 后端在解析不到对应分类时会退回「全部」（见 actions.rs 的 timeline_entries），
+// 这里跟着它走，否则删掉被选中的分类之后一个高亮都不剩，界面和实际生效的范围会对不上。
+const activeScope = computed(() => {
+  if (props.categories.some(c => c.id === props.currentScope)) return props.currentScope;
+  return 'all';
+});
 
 const periods = [
   { key: 'all', label: '全部' },
@@ -241,6 +275,39 @@ function submitAdd() {
 
 .period-pill-btn.active {
   background: #3b82f6;
+  color: #ffffff;
+}
+
+.scope-pills-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-top: 4px;
+}
+
+.scope-pill-btn {
+  border: 1px solid var(--border-color);
+  background: transparent;
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 9999px;
+  max-width: 96px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.scope-pill-btn:hover {
+  color: var(--text-main);
+}
+
+.scope-pill-btn.active {
+  border-color: transparent;
+  background: var(--tab-accent, #3b82f6);
   color: #ffffff;
 }
 

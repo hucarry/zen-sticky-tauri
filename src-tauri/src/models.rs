@@ -283,9 +283,24 @@ impl AppState {
     pub fn clamp_active(&mut self) {
         if self.categories.is_empty() {
             self.active_index = 0;
-        } else if self.active_index >= self.categories.len() {
+            return;
+        }
+        if self.active_index >= self.categories.len() {
             self.active_index = self.categories.len() - 1;
         }
+        // 标签栏只渲染 !is_hidden 的分类。active_index 停在隐藏分类上时，内容区显示的
+        // 是一个标签栏里根本不存在的分类：用户点不到它，也退不出来。删掉某个可见分类
+        // 之后 clamp 正好落到相邻的隐藏分类上，就会走到这一步。
+        if self.categories[self.active_index].is_hidden {
+            if let Some(first_visible) = self.categories.iter().position(|c| !c.is_hidden) {
+                self.active_index = first_visible;
+            }
+        }
+    }
+
+    /// 标签栏上真正渲染得出来的分类数量。
+    pub fn visible_count(&self) -> usize {
+        self.categories.iter().filter(|c| !c.is_hidden).count()
     }
 
     pub fn active(&self) -> Option<&Category> {
@@ -321,6 +336,20 @@ impl AppState {
         for (cat, original) in copy.categories.iter_mut().zip(&self.categories) {
             cat.pin_is_set = original.secret.is_some();
             cat.is_unlocked = original.unlocked_text.is_some();
+            cat.secret = None;
+        }
+        copy
+    }
+
+    /// 导出备份时「不带私密内容」的那份副本。
+    ///
+    /// 密文信封本身就是一份可离线爆破的材料：`unlock_secret` 的冷却门只在本机生效，
+    /// 备份文件一旦离开这台机器，攻击者可以不受限次地猜 PIN。备份常常落在下载目录、
+    /// 网盘、聊天记录里 —— 比应用自己的数据目录松得多的地方。所以「要不要一起导出」
+    /// 必须由用户明确选，默认不带。
+    pub fn without_secrets(&self) -> AppState {
+        let mut copy = self.sanitized_for_disk();
+        for cat in &mut copy.categories {
             cat.secret = None;
         }
         copy

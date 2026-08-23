@@ -2,7 +2,6 @@ pub mod actions;
 pub mod commands;
 pub mod crypto;
 pub mod datetime;
-pub mod markup;
 pub mod migrate;
 pub mod models;
 pub mod storage;
@@ -53,6 +52,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_initial_data,
+            commands::take_save_error,
             commands::set_active_category,
             commands::next_theme,
             commands::set_theme,
@@ -96,6 +96,7 @@ pub fn run() {
             commands::export_backup,
             commands::import_backup,
             commands::undo,
+            commands::reset_to_seed,
             commands::close_window,
             commands::exit_app,
             commands::minimize_window,

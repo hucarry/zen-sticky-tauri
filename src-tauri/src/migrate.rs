@@ -497,12 +497,27 @@ fn collapse_blank_lines(s: &str) -> String {
     out.join("\n").trim().to_string()
 }
 
-pub fn make_backup(state: &AppState, exported_at: &str) -> Result<String, serde_json::Error> {
+/// 导出一份备份。
+///
+/// `include_secrets` 决定私密便签的密文信封走不走。关掉时整个 `secret` 字段都不出现在
+/// JSON 里 —— 是在这里剥掉而不是让前端过滤，否则密文已经先过了一趟 IPC 进了 webview。
+/// `includes_secrets` 写进信封本身，好让人打开文件就知道这份备份含不含私密内容。
+pub fn make_backup(
+    state: &AppState,
+    exported_at: &str,
+    include_secrets: bool,
+) -> Result<String, serde_json::Error> {
+    let payload = if include_secrets {
+        state.sanitized_for_disk()
+    } else {
+        state.without_secrets()
+    };
     let envelope = json!({
         "format": BACKUP_FORMAT,
         "version": SCHEMA_VERSION,
         "exported_at": exported_at,
-        "state": serde_json::to_value(state.sanitized_for_disk())?,
+        "includes_secrets": include_secrets,
+        "state": serde_json::to_value(payload)?,
     });
     serde_json::to_string_pretty(&envelope)
 }
@@ -680,7 +695,7 @@ mod tests {
     #[test]
     fn backup_envelope_roundtrips_and_rejects_newer_versions() {
         let state = load_any(r#"[{"id":"a","type":"todo","name":"甲"}]"#, today()).unwrap();
-        let backup = make_backup(&state, "2026-08-21T12:00").unwrap();
+        let backup = make_backup(&state, "2026-08-21T12:00", true).unwrap();
         assert!(backup.contains(BACKUP_FORMAT));
         let back = load_any(&backup, today()).unwrap();
         assert_eq!(back.categories.len(), 1);

@@ -70,9 +70,11 @@
           v-else-if="currentCategory?.cat_type === 'timeline'"
           :groups="timelineGroups"
           :current-period="currentCategory.timeline_period || 'all'"
+          :current-scope="currentCategory.timeline_scope || 'all'"
           :presets="timelinePresets"
           :categories="todoCategories"
           @update-period="handleUpdateTimelinePeriod"
+          @update-scope="handleUpdateTimelineScope"
           @toggle-todo="handleToggleTodo"
           @open-time-picker="openTimePicker"
           @add-timeline-item="handleAddTimelineItem"
@@ -82,6 +84,8 @@
         <!-- 记事便签 -->
         <MemoView
           v-else-if="currentCategory?.cat_type === 'normal'"
+          ref="memoViewRef"
+          :cat-id="currentCategory.id"
           :memo-text="currentCategory.memo_text"
           @update-memo="handleUpdateMemo"
         />
@@ -89,6 +93,8 @@
         <!-- 私密备忘 -->
         <SecretView
           v-else-if="currentCategory?.cat_type === 'secret'"
+          ref="secretViewRef"
+          :cat-id="currentCategory.id"
           :is-unlocked="currentCategory.is_unlocked"
           :has-pin="currentCategory.pin_is_set"
           :unlocked-text="unlockedSecretText"
@@ -340,6 +346,70 @@
         </div>
       </div>
 
+      <!--
+        导出确认弹窗。只在存在已设 PIN 的私密便签时出现 —— 密文信封是一份可离线爆破
+        的材料，带不带走必须由用户明确选，默认不带。
+      -->
+      <div
+        v-if="isExportConfirmOpen"
+        class="confirm-modal-overlay"
+        @click.self="isExportConfirmOpen = false"
+      >
+        <div class="confirm-modal-card" @click.stop>
+          <div class="confirm-modal-header">
+            <div class="confirm-icon-box">📤</div>
+            <div class="confirm-title-area">
+              <h4 class="confirm-title">导出数据备份</h4>
+              <p class="confirm-desc">待办、日程与记事内容都会写进这个 JSON 文件。</p>
+            </div>
+          </div>
+
+          <label class="export-option">
+            <input v-model="includeSecretsInExport" type="checkbox" />
+            <span class="export-option-text">
+              <strong>包含私密便签内容（密文）</strong>
+              <span class="export-option-hint">
+                {{
+                  includeSecretsInExport
+                    ? '文件里的私密内容只靠你的 PIN 保护，且不受应用内的错误次数限制，请不要放在网盘或聊天里。'
+                    : '不勾选时私密便签会以「未设置 PIN」的空白状态导回，其余内容不受影响。'
+                }}
+              </span>
+            </span>
+          </label>
+
+          <div class="confirm-actions">
+            <button class="btn-modal btn-cancel" @click="isExportConfirmOpen = false">取消</button>
+            <button class="btn-modal btn-primary-confirm" @click="confirmExportBackup">导出</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 托盘「重置为初始数据」的确认弹窗：这一步会清空全部便签，不能无声执行 -->
+      <div
+        v-if="isResetConfirmOpen"
+        class="confirm-modal-overlay"
+        @click.self="isResetConfirmOpen = false"
+      >
+        <div class="confirm-modal-card" @click.stop>
+          <div class="confirm-modal-header">
+            <div class="confirm-icon-box">♻️</div>
+            <div class="confirm-title-area">
+              <h4 class="confirm-title">重置为初始数据？</h4>
+              <p class="confirm-desc">
+                当前所有便签内容会被替换成示例数据，包括私密备忘录的密文。可按 Ctrl+Z 撤销恢复。
+              </p>
+            </div>
+          </div>
+          <div class="confirm-actions">
+            <button class="btn-modal btn-cancel" @click="isResetConfirmOpen = false">取消</button>
+            <button class="btn-modal btn-danger-confirm" @click="confirmResetToSeed">
+              确认重置
+            </button>
+          </div>
+        </div>
+      </div>
+
       <input
         ref="fileInputRef"
         type="file"
@@ -366,7 +436,7 @@ import MemoView from './components/MemoView.vue';
 import SecretView from './components/SecretView.vue';
 import TimePickerModal from './components/TimePickerModal.vue';
 import ToastContainer, { type ToastItem } from './components/ToastContainer.vue';
-import { api } from './api/tauri';
+import { api, onSaveFailure } from './api/tauri';
 import type {
   AppState,
   Category,
@@ -400,6 +470,10 @@ const isNewCategoryMenuOpen = ref(false);
 const isMoreMenuOpen = ref(false);
 const isTimePickerOpen = ref(false);
 const isDeleteConfirmOpen = ref(false);
+const isResetConfirmOpen = ref(false);
+const isExportConfirmOpen = ref(false);
+/** 导出时是否一起带走私密便签的密文。每次都从"不带"开始，不记住上次的选择。 */
+const includeSecretsInExport = ref(false);
 const isEditTabDrawerOpen = ref(false);
 const editingCategoryIndex = ref<number>(0);
 const editTabName = ref('');
@@ -407,6 +481,11 @@ const activeTodoIdForPicker = ref<string | null>(null);
 const activeTodoDue = ref<string | null>(null);
 const secretError = ref('');
 const unlockedSecretText = ref('');
+
+/** 编辑器组件的句柄，只用来在切换便签前逼出防抖里欠着的那次写入。 */
+type FlushableView = { flushPending: () => void };
+const memoViewRef = ref<FlushableView | null>(null);
+const secretViewRef = ref<FlushableView | null>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const toasts = ref<ToastItem[]>([]);
 const hasActiveSelection = ref(false);
@@ -419,6 +498,16 @@ const currentCategory = computed(() => {
 
 const timelineCategory = computed(() => {
   return state.value.categories.find(c => c.cat_type === 'timeline');
+});
+
+/** 有没有已经设过 PIN 的私密便签 —— 只有这时导出才需要问一句。 */
+const hasSealedSecret = computed(() =>
+  state.value.categories.some(c => c.cat_type === 'secret' && c.pin_is_set)
+);
+
+// 标签栏只渲染 !is_hidden 的分类，所以"还剩几个分类"要按可见数算，不能按总数算。
+const visibleCategoryCount = computed(() => {
+  return state.value.categories.filter(c => !c.is_hidden).length;
 });
 
 const isTimelineTabHidden = computed(() => {
@@ -561,12 +650,58 @@ async function initData() {
   }
 }
 
+/** 把后端抛出的东西压成一行能放进 toast 的文字。 */
+function errText(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  return typeof err === 'string' ? err : String(err);
+}
+
+/**
+ * 所有「调命令换状态」的写操作都走这里。
+ *
+ * 此前这些处理器是裸的 state.value = await api.xxx()。命令一旦 reject —— IPC 出错、
+ * 后端 panic、参数不合法 —— Vue 并不会 await 事件处理器返回的 promise，异常只剩一条
+ * unhandledrejection：界面既不更新也不报错，用户看到的是「点了没反应」，却以为改动
+ * 已经生效。返回值表示成功与否，好让调用方决定后续动作（关抽屉、弹提示、挂撤销）
+ * 要不要继续。
+ */
+async function applyState(action: () => Promise<AppState>, hint: string): Promise<boolean> {
+  try {
+    state.value = await action();
+    return true;
+  } catch (err) {
+    console.error(hint, err);
+    showToast(hint + '：' + errText(err));
+    return false;
+  }
+}
+
+/**
+ * 最近一次防抖写入的落地承诺。
+ *
+ * 切换便签之前必须等它落地。`set_active_category` 会把离开的私密分类立刻上锁并扔掉
+ * 会话密钥，此时才排到队的那次加密写入只能拿到「尚未解锁或会话已过期」，最后一段
+ * 输入就这么没了。备忘正文同理：迟到的写入现在带着 id 不会串到别的便签上，但它仍然
+ * 应该在用户看到新便签之前落盘。
+ */
+let pendingWrite: Promise<unknown> = Promise.resolve();
+
+/** 把一次写入挂到等待队列上。失败已由各自的 handler 报出，这里只关心它结束没有。 */
+function trackPendingWrite<T>(p: Promise<T>): Promise<T> {
+  pendingWrite = p.catch(() => undefined);
+  return p;
+}
+
 async function handleSelectCategory(index: number) {
   if (state.value.active_index !== index) {
+    // 顺序要紧：先逼出欠下的那次写入（此刻私密分类还解锁着），等它落地，再清明文。
+    memoViewRef.value?.flushPending();
+    secretViewRef.value?.flushPending();
+    await pendingWrite;
     unlockedSecretText.value = '';
     secretError.value = '';
   }
-  state.value = await api.setActiveCategory(index);
+  await applyState(() => api.setActiveCategory(index), '切换便签失败');
 }
 
 async function handleTabContextMenu(cat: Category, index: number) {
@@ -599,13 +734,20 @@ async function handleSaveTabName() {
     showToast('标签名称不能为空');
     return;
   }
-  state.value = await api.renameCategory(editingCategoryIndex.value, trimmed);
+  const ok = await applyState(
+    () => api.renameCategory(editingCategoryIndex.value, trimmed),
+    '重命名失败'
+  );
+  if (!ok) return;
   showToast(`已重命名为「${trimmed}」`);
   isEditTabDrawerOpen.value = false;
 }
 
 async function handleSelectTabTheme(themeIndex: number) {
-  state.value = await api.setCategoryTheme(editingCategoryIndex.value, themeIndex);
+  await applyState(
+    () => api.setCategoryTheme(editingCategoryIndex.value, themeIndex),
+    '切换配色失败'
+  );
 }
 
 async function handleResetDefaultTheme() {
@@ -615,8 +757,11 @@ async function handleResetDefaultTheme() {
   let defaultIdx = 4;
   if (cat.cat_type === 'secret') defaultIdx = 6;
   else if (cat.cat_type === 'timeline') defaultIdx = 2;
-  state.value = await api.setCategoryTheme(editingCategoryIndex.value, defaultIdx);
-  showToast('已恢复默认主题配色');
+  const ok = await applyState(
+    () => api.setCategoryTheme(editingCategoryIndex.value, defaultIdx),
+    '恢复默认配色失败'
+  );
+  if (ok) showToast('已恢复默认主题配色');
 }
 
 watch(
@@ -630,71 +775,85 @@ watch(
 );
 
 async function handleNextTheme() {
-  state.value = await api.nextTheme();
+  await applyState(() => api.nextTheme(), '切换主题失败');
 }
 
 async function handleTogglePin() {
-  const isPinned = await api.togglePin();
-  state.value.is_pinned = isPinned;
-  showToast(isPinned ? '已开启固定置顶' : '已取消固定置顶');
+  try {
+    const isPinned = await api.togglePin();
+    state.value.is_pinned = isPinned;
+    showToast(isPinned ? '已开启固定置顶' : '已取消固定置顶');
+  } catch (err) {
+    // 失败时不能翻转本地开关：那会让界面显示已置顶，而窗口并没有置顶。
+    showToast('置顶切换失败：' + errText(err));
+  }
 }
 
 async function handleMinimize() {
-  await api.minimizeWindow();
+  try {
+    await api.minimizeWindow();
+  } catch (err) {
+    showToast('最小化失败：' + errText(err));
+  }
 }
 
 async function handleClose() {
-  await api.closeWindow();
+  try {
+    await api.closeWindow();
+  } catch (err) {
+    showToast('收起窗口失败：' + errText(err));
+  }
 }
 
 async function handleAddTodo(text: string) {
-  state.value = await api.addTodo(text);
+  await applyState(() => api.addTodo(text), '添加待办失败');
 }
 
 async function handleToggleTodo(id: string) {
-  state.value = await api.toggleTodo(id);
+  await applyState(() => api.toggleTodo(id), '勾选待办失败');
 }
 
 async function handleDeleteTodo(id: string) {
-  state.value = await api.deleteTodo(id);
+  await applyState(() => api.deleteTodo(id), '删除待办失败');
 }
 
 async function handleUpdateTodoText(id: string, text: string) {
-  state.value = await api.updateTodoText(id, text);
+  await applyState(() => api.updateTodoText(id, text), '保存待办内容失败');
 }
 
 async function handleToggleTodoPin(id: string) {
-  state.value = await api.toggleTodoPin(id);
+  await applyState(() => api.toggleTodoPin(id), '置顶待办失败');
 }
 
 async function handleAddSubtask(id: string) {
-  state.value = await api.addSubtask(id);
+  await applyState(() => api.addSubtask(id), '添加子任务失败');
 }
 
 async function handleToggleSubtask(id: string, subtaskId: string) {
-  state.value = await api.toggleSubtask(id, subtaskId);
+  await applyState(() => api.toggleSubtask(id, subtaskId), '勾选子任务失败');
 }
 
 async function handleDeleteSubtask(id: string, subtaskId: string) {
-  state.value = await api.deleteSubtask(id, subtaskId);
+  await applyState(() => api.deleteSubtask(id, subtaskId), '删除子任务失败');
 }
 
 async function handleUpdateSubtaskText(id: string, subtaskId: string, text: string) {
-  state.value = await api.updateSubtaskText(id, subtaskId, text);
+  await applyState(() => api.updateSubtaskText(id, subtaskId, text), '保存子任务内容失败');
 }
 
 async function handleToggleSubtasksCollapsed(id: string) {
-  state.value = await api.toggleSubtasksCollapsed(id);
+  await applyState(() => api.toggleSubtasksCollapsed(id), '折叠子任务失败');
 }
 
 async function handleToggleCompletedCollapsed() {
-  state.value = await api.toggleCompletedCollapsed();
+  await applyState(() => api.toggleCompletedCollapsed(), '折叠已完成失败');
 }
 
 async function handleClearCompleted() {
-  state.value = await api.clearCompleted();
+  const ok = await applyState(() => api.clearCompleted(), '清空已完成失败');
+  if (!ok) return;
   showToast('已清空已完成待办', async () => {
-    state.value = await api.undo();
+    await applyState(() => api.undo(), '撤销失败');
   });
 }
 
@@ -706,30 +865,36 @@ function openTimePicker(id: string, due: string | null) {
 
 async function handleSetDue(due: string | null) {
   if (activeTodoIdForPicker.value) {
-    state.value = await api.setTodoDue(activeTodoIdForPicker.value, due);
-    isTimePickerOpen.value = false;
+    const id = activeTodoIdForPicker.value;
+    const ok = await applyState(() => api.setTodoDue(id, due), '设置截止时间失败');
+    if (ok) isTimePickerOpen.value = false;
   }
 }
 
 async function handleUpdateTimelinePeriod(period: string) {
-  state.value = await api.setTimelinePeriod(period);
+  await applyState(() => api.setTimelinePeriod(period), '切换时间范围失败');
+}
+
+async function handleUpdateTimelineScope(scope: string) {
+  await applyState(() => api.setTimelineScope(scope), '切换来源分类失败');
 }
 
 async function handleAddTimelineItem(text: string, due: string | null) {
   const cat = state.value.categories.find(c => c.cat_type === 'todo');
   if (cat) {
-    state.value = await api.addTimelineItem(cat.id, text, due);
+    await applyState(() => api.addTimelineItem(cat.id, text, due), '添加日程失败');
   }
 }
 
 async function handleMoveTodoToCategory(todoId: string, targetCatId: string, catName: string) {
-  state.value = await api.moveTodoToCategory(todoId, targetCatId);
-  timelineGroups.value = await api.getTimelineGroups();
+  const ok = await applyState(() => api.moveTodoToCategory(todoId, targetCatId), '移动待办失败');
+  if (!ok) return;
+  await refreshTimelineGroups();
   showToast(`已移动到「${catName}」`);
 }
 
-async function handleUpdateMemo(text: string) {
-  state.value = await api.updateMemo(text);
+async function handleUpdateMemo(catId: string, text: string) {
+  await trackPendingWrite(applyState(() => api.updateMemo(catId, text), '保存备忘内容失败'));
 }
 
 async function handleUnlockSecret(pin: string) {
@@ -741,13 +906,16 @@ async function handleUnlockSecret(pin: string) {
       currentCategory.value.is_unlocked = true;
     }
   } catch (err: unknown) {
-    secretError.value = String(err);
+    secretError.value = errText(err);
   }
 }
 
 async function handleLockSecret() {
-  state.value = await api.lockSecret();
+  // 上锁失败也要清掉前端明文：宁可让用户多解锁一次，也不要让界面继续展示一段
+  // 它以为已经锁上的内容。
+  const ok = await applyState(() => api.lockSecret(), '上锁失败');
   unlockedSecretText.value = '';
+  if (!ok) return;
   if (currentCategory.value) {
     currentCategory.value.is_unlocked = false;
   }
@@ -765,21 +933,30 @@ async function handleSetupSecretPin(pin: string) {
       currentCategory.value.is_unlocked = true;
     }
   } catch (err) {
-    secretError.value = String(err);
+    secretError.value = errText(err);
   }
 }
 
-async function handleUpdateSecretText(text: string) {
+async function handleUpdateSecretText(catId: string, text: string) {
+  // 乐观更新在这里是必要的：编辑器内容是 unlockedText 的镜像，失败时不能回退它 ——
+  // 600ms 防抖落地时用户往往已经继续在打字，回退会清掉更新的输入并跳动光标；分类
+  // 若已上锁，回退更等于把明文重新塞回一个已上锁的界面。所以失败时保留输入，
+  // 但必须把失败大声说出来。
+  unlockedSecretText.value = text;
   try {
-    unlockedSecretText.value = text;
-    await api.updateSecretMemo(text);
+    await trackPendingWrite(api.updateSecretMemo(catId, text));
+    secretError.value = '';
   } catch (err) {
-    console.error(err);
+    // 典型场景：托盘上锁之后仍有一个 600ms 防抖排在队列里，落地时后端已经上锁，
+    // update_secret_memo 返回 Err。此前这里只有 console.error —— 界面照旧显示内容
+    // 已保存，那段编辑却永久丢失，且用户毫不知情。
+    secretError.value = `内容未能加密保存：${err}`;
+    showToast(`私密内容保存失败，请重新解锁后再试：${err}`);
   }
 }
 
 async function handleCreateCategory(kind: string) {
-  state.value = await api.createCategory(kind);
+  await applyState(() => api.createCategory(kind), '新建便签失败');
   closeMenus();
 }
 
@@ -794,8 +971,9 @@ function handleDeleteCategory() {
     showToast('私密备忘录为唯一便签，只能隐藏标签，不能删除');
     return;
   }
-  if (state.value.categories.length <= 1) {
-    showToast('至少需要保留一个便签分类');
+  if (visibleCategoryCount.value <= 1) {
+    // 此前判的是总数。剩下的两个可能都是隐藏的唯一分类，那一删标签栏就空了。
+    showToast('至少需要保留一个可见的便签分类');
     return;
   }
   isDeleteConfirmOpen.value = true;
@@ -803,9 +981,18 @@ function handleDeleteCategory() {
 
 async function confirmDeleteCategory() {
   isDeleteConfirmOpen.value = false;
-  state.value = await api.deleteCategory(state.value.active_index);
+  const before = state.value.categories.length;
+  const ok = await applyState(() => api.deleteCategory(state.value.active_index), '删除便签失败');
+  if (!ok) return;
+  if (state.value.categories.length === before) {
+    // 后端拒绝了（唯一分类，或删完一个可见标签都不剩）。此前这里无条件提示"分类已删除"
+    // 并挂上撤销 —— 那个撤销会弹掉更早一次合法操作的快照，一次失败的删除反而回退了
+    // 别的东西。
+    showToast('无法删除：至少需要保留一个可见的便签分类');
+    return;
+  }
   showToast('分类已删除', async () => {
-    state.value = await api.undo();
+    await applyState(() => api.undo(), '撤销失败');
   });
 }
 
@@ -814,7 +1001,11 @@ async function handleToggleTimelineTab() {
   try {
     const wasHidden = isTimelineTabHidden.value;
     state.value = await api.toggleTimelineTab();
-    if (wasHidden) {
+    // 提示按后端返回的实际结果来说，而不是按点击前的意图 —— 隐藏最后一个可见标签
+    // 会被拒绝，此时状态没变。
+    if (isTimelineTabHidden.value === wasHidden) {
+      showToast('至少需要保留一个可见的便签标签，无法隐藏');
+    } else if (wasHidden) {
       showToast('已恢复显示日程时间轴标签');
     } else {
       showToast('已隐藏日程时间轴标签');
@@ -829,7 +1020,9 @@ async function handleToggleSecretTab() {
   try {
     const wasHidden = isSecretTabHidden.value;
     state.value = await api.toggleSecretTab();
-    if (wasHidden) {
+    if (isSecretTabHidden.value === wasHidden) {
+      showToast('至少需要保留一个可见的便签标签，无法隐藏');
+    } else if (wasHidden) {
       showToast('已恢复显示私密备忘标签');
     } else {
       showToast('已隐藏私密备忘标签');
@@ -839,13 +1032,30 @@ async function handleToggleSecretTab() {
   }
 }
 
+/**
+ * 托盘调试菜单里的「重置为初始数据」。
+ *
+ * 托盘只发一个请求事件，落地的重置在这里等用户确认之后再调命令 —— 后端那条命令走
+ * mutate_and_save，所以撤销栈里会留下重置前的快照。
+ */
+async function confirmResetToSeed() {
+  isResetConfirmOpen.value = false;
+  unlockedSecretText.value = '';
+  secretError.value = '';
+  const ok = await applyState(() => api.resetToSeed(), '重置失败');
+  if (!ok) return;
+  showToast('已重置为初始数据', async () => {
+    await applyState(() => api.undo(), '撤销失败');
+  });
+}
+
 async function handleUndo() {
   closeMenus();
   try {
     state.value = await api.undo();
     showToast('已撤销上一步操作');
   } catch (err: unknown) {
-    showToast(String(err));
+    showToast(errText(err));
   }
 }
 
@@ -865,13 +1075,35 @@ function releaseExportUrl() {
   }
 }
 
+/**
+ * 导出备份。
+ *
+ * 私密便签的密文信封默认不带走。它只靠 PIN 保护，而 unlock_secret 的冷却门只在本机
+ * 生效 —— 备份文件一旦进了下载目录、网盘或聊天记录，猜 PIN 就不再受任何限制。
+ * 所以只有在确实有已设 PIN 的私密便签时才多问一句，否则直接导出，不打扰用户。
+ */
 async function handleExportBackup() {
   closeMenus();
+  if (!hasSealedSecret.value) {
+    await runExport(false);
+    return;
+  }
+  includeSecretsInExport.value = false;
+  isExportConfirmOpen.value = true;
+}
+
+async function confirmExportBackup() {
+  const includeSecrets = includeSecretsInExport.value;
+  isExportConfirmOpen.value = false;
+  await runExport(includeSecrets);
+}
+
+async function runExport(includeSecrets: boolean) {
   releaseExportUrl();
 
   const anchor = document.createElement('a');
   try {
-    const json = await api.exportBackup();
+    const json = await api.exportBackup(includeSecrets);
     const blob = new Blob([json], { type: 'application/json' });
     lastExportUrl = URL.createObjectURL(blob);
     anchor.href = lastExportUrl;
@@ -880,7 +1112,11 @@ async function handleExportBackup() {
     anchor.style.display = 'none';
     document.body.appendChild(anchor);
     anchor.click();
-    showToast('备份已成功导出！');
+    showToast(
+      includeSecrets
+        ? '备份已导出，其中含私密内容，请妥善保存。'
+        : '备份已成功导出！（不含私密便签内容）'
+    );
   } catch (err: unknown) {
     showToast(`导出失败: ${err}`);
   } finally {
@@ -1179,7 +1415,12 @@ async function handleContainerMouseEnter() {
   }
   if (dockSide.value !== 'none' && dockState.value === 'collapsed') {
     dockState.value = 'expanded';
-    await api.setWindowDockState(dockSide.value, 'expanded');
+    // 贴边展开/收起每次移入移出都会触发，失败只记日志：这里弹 toast 会把提示区刷爆。
+    try {
+      await api.setWindowDockState(dockSide.value, 'expanded');
+    } catch (err) {
+      console.error('展开贴边窗口失败', err);
+    }
   }
 }
 
@@ -1210,7 +1451,13 @@ function scheduleCollapse(delay = 400) {
   collapseTimer = setTimeout(async () => {
     if (dockSide.value !== 'none' && isAutoHideEnabled.value) {
       dockState.value = 'collapsed';
-      await api.setWindowDockState(dockSide.value, 'collapsed');
+      // setTimeout 里抛出的异常连 unhandledrejection 的兜底都拿不到有用上下文，
+      // 就地记日志。
+      try {
+        await api.setWindowDockState(dockSide.value, 'collapsed');
+      } catch (err) {
+        console.error('收起贴边窗口失败', err);
+      }
     }
   }, delay);
 }
@@ -1221,7 +1468,11 @@ async function handleToggleAutoHide() {
   if (!isAutoHideEnabled.value) {
     dockSide.value = 'none';
     dockState.value = 'expanded';
-    await api.setWindowDockState('right', 'expanded');
+    try {
+      await api.setWindowDockState('right', 'expanded');
+    } catch (err) {
+      console.error('取消贴边失败', err);
+    }
     showToast('已关闭贴边自动隐藏');
   } else {
     showToast('已开启贴边自动隐藏');
@@ -1230,6 +1481,18 @@ async function handleToggleAutoHide() {
 }
 
 let mouseUpTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * 兜底：任何没被 catch 的异步失败都要露出来。
+ *
+ * applyState 覆盖了所有「调命令换状态」的处理器，但 watch 回调、防抖回调、以后新加
+ * 的处理器都可能漏掉。Vue 不 await 事件处理器的返回值，漏掉的异常就只剩这一条事件；
+ * 没有这个监听时它等于什么都没发生。
+ */
+function handleUnhandledRejection(e: PromiseRejectionEvent) {
+  console.error('未处理的异步失败', e.reason);
+  showToast('操作失败：' + errText(e.reason));
+}
 
 function handleWindowMouseUp() {
   // 句柄要存下来：窗口内任意一次点击都会排一个 300ms 的检查，
@@ -1240,12 +1503,19 @@ function handleWindowMouseUp() {
 
 let unlistenMoved: (() => void) | null = null;
 let unlistenStateRefreshed: UnlistenFn | null = null;
+let unlistenResetRequest: UnlistenFn | null = null;
 let moveDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 let initialDockTimer: ReturnType<typeof setTimeout> | null = null;
 
 onMounted(async () => {
+  // 必须在 initData 之前注册：首帧的 get_initial_data 也要能带回待报的落盘失败。
+  onSaveFailure(message => {
+    showToast(`保存到磁盘失败，改动尚未落盘：${message}`);
+  });
+
   initData();
   window.addEventListener('keydown', handleKeydown);
+  window.addEventListener('unhandledrejection', handleUnhandledRejection);
   window.addEventListener('mouseup', handleWindowMouseUp);
   window.addEventListener('mouseup', handleSelectionChange);
   window.addEventListener('keyup', handleSelectionChange);
@@ -1279,12 +1549,21 @@ onMounted(async () => {
     console.warn('state-refreshed listener failed:', e);
   }
 
+  try {
+    unlistenResetRequest = await listen('tray-request-reset-seed', () => {
+      isResetConfirmOpen.value = true;
+    });
+  } catch (e) {
+    console.warn('tray-request-reset-seed listener failed:', e);
+  }
+
   // 初始检测贴边
   initialDockTimer = setTimeout(checkDockPosition, 600);
 });
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeydown);
+  window.removeEventListener('unhandledrejection', handleUnhandledRejection);
   window.removeEventListener('mouseup', handleWindowMouseUp);
   window.removeEventListener('mouseup', handleSelectionChange);
   window.removeEventListener('keyup', handleSelectionChange);
@@ -1294,6 +1573,7 @@ onUnmounted(() => {
   document.removeEventListener('selectionchange', handleSelectionChange);
   if (unlistenMoved) unlistenMoved();
   if (unlistenStateRefreshed) unlistenStateRefreshed();
+  if (unlistenResetRequest) unlistenResetRequest();
   if (collapseTimer) clearTimeout(collapseTimer);
   if (moveDebounceTimer) clearTimeout(moveDebounceTimer);
   if (mouseUpTimer) clearTimeout(mouseUpTimer);
@@ -1895,6 +2175,46 @@ onUnmounted(() => {
 
 .btn-danger-confirm:hover {
   background: #e11d48;
+}
+
+.btn-primary-confirm {
+  background: #8b5cf6;
+  color: #ffffff;
+}
+
+.btn-primary-confirm:hover {
+  background: #7c3aed;
+}
+
+.export-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 8px 9px;
+  margin: 2px 0 4px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--bg-card);
+  cursor: pointer;
+}
+
+.export-option input {
+  margin-top: 1px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.export-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--text-main);
+}
+
+.export-option-hint {
+  color: var(--text-muted);
 }
 
 @keyframes fade-in {

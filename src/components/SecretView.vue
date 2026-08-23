@@ -13,7 +13,7 @@
           ref="newPinInputRef"
           v-model="newPin"
           type="password"
-          :placeholder="`设置 PIN 码（至少 ${MIN_PIN_LEN} 位）`"
+          :placeholder="`设置 PIN 码（至少 ${MIN_PIN_LEN} 位，可用纯数字）`"
           class="pin-input"
           aria-label="设置 PIN 码"
           @keydown.enter="handleSetup"
@@ -98,9 +98,11 @@ import { Lock, Unlock, ShieldCheck } from 'lucide-vue-next';
 import { debounce } from '../lib/debounce';
 
 /// 与后端 crypto::MIN_PIN_LEN 保持一致；后端仍会独立校验，这里只是即时反馈。
-const MIN_PIN_LEN = 6;
+/// 4 位纯数字是允许的，那边的注释写了为什么，以及代价由哪两道防线兜着。
+const MIN_PIN_LEN = 4;
 
 const props = defineProps<{
+  catId: string;
   isUnlocked: boolean;
   hasPin: boolean;
   unlockedText?: string;
@@ -111,7 +113,7 @@ const emit = defineEmits<{
   (e: 'unlock', pin: string): void;
   (e: 'setup-pin', pin: string): void;
   (e: 'lock-now'): void;
-  (e: 'update-secret-text', text: string): void;
+  (e: 'update-secret-text', catId: string, text: string): void;
 }>();
 
 const pin = ref('');
@@ -152,6 +154,7 @@ watch(
   val => {
     if (!val) {
       pin.value = '';
+      lastAttempt = '';
     }
     focusAppropriateInput();
   }
@@ -167,11 +170,32 @@ watch(
   }
 );
 
+/**
+ * 上一次已经发出去的候选 PIN。
+ *
+ * 每次 emit 都会让后端跑一整轮 Argon2id，而且失败会计入冷却。同一个字符串重复送
+ * （自动解锁刚试过、用户又按了回车；或者退格再打回原样）除了白等一轮 KDF、白吃一次
+ * 失败计数之外没有任何新信息。
+ */
+let lastAttempt = '';
+
+/**
+ * 自动解锁的等待时间。
+ *
+ * 此前是 80ms：输一个 8 位 PIN 会在长度 6、7、8 上各发一次尝试，也就是三轮
+ * Argon2id、三次失败计数。等到用户手停下来再试一次就够了。
+ *
+ * 门槛降到 4 位之后这里又加长了一截。长度不再能说明"打完了"，一个 6 位 PIN 打到第
+ * 4 位时就已经够格发一次尝试；只有"手停下来"这个信号还站得住，那就把它要求得更明确
+ * 一些。打字中途的停顿通常在 200ms 上下，400ms 能滤掉绝大多数前缀尝试，而用户打完
+ * 之后本来就要停手，多等这一下感觉不出来。
+ */
 const autoUnlockDebounced = debounce((p: string) => {
-  if (p.length >= MIN_PIN_LEN && !props.isUnlocked) {
+  if (p.length >= MIN_PIN_LEN && !props.isUnlocked && p !== lastAttempt) {
+    lastAttempt = p;
     emit('unlock', p);
   }
-}, 80);
+}, 400);
 
 function handlePinInput() {
   const trimmed = pin.value.trim();
@@ -182,8 +206,11 @@ function handlePinInput() {
 
 function handleUnlock() {
   const trimmed = pin.value.trim();
+  // 回车是明确的重试意图：即使刚自动试过同一串，也放它过去 —— 冷却结束后用户
+  // 只能靠这条路重来。
   if (trimmed) {
     autoUnlockDebounced.cancel();
+    lastAttempt = trimmed;
     emit('unlock', trimmed);
   }
 }
@@ -194,10 +221,15 @@ function handleUnlock() {
  * KDF，输入私密内容会明显卡顿。这里的等待时间比普通备忘更长一些。
  * flush 在失焦与卸载时调用，否则最后一段输入不会被加密保存。
  */
-const pushSecretText = debounce((text: string) => emit('update-secret-text', text), 600);
+const pushSecretText = debounce(
+  (catId: string, text: string) => emit('update-secret-text', catId, text),
+  600
+);
 
 function handleTextInput() {
-  pushSecretText(plainText.value);
+  // 600ms 是四条防抖里最长的一条，落地时切走的概率也最大：id 必须在击键时就锁定，
+  // 否则这段正文会被封进另一条私密便签的信封 —— 只有对方的 PIN 才打得开。
+  pushSecretText(props.catId, plainText.value);
 }
 
 function handleTextBlur() {
@@ -208,6 +240,9 @@ onUnmounted(() => {
   autoUnlockDebounced.cancel();
   pushSecretText.flush();
 });
+
+/** 切换便签之前由 App 调用：趁这条还解锁着，把欠下的那次加密写入交出去。 */
+defineExpose({ flushPending: () => pushSecretText.flush() });
 
 function handleSetup() {
   const candidate = newPin.value.trim();

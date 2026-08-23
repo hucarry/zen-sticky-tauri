@@ -256,6 +256,11 @@ pub fn delete_category(state: &mut AppState, idx: usize) -> Option<Category> {
     if state.categories[idx].cat_type.is_unique() {
         return None;
     }
+    // 总数 > 1 不代表删完还剩得下标签 —— 剩下的可能全是隐藏的。唯一分类不可删，
+    // 所以 [私密(隐藏), 普通(可见)] 这种组合真的会走到这里，删完标签栏一个不剩。
+    if !state.categories[idx].is_hidden && state.visible_count() <= 1 {
+        return None;
+    }
     let removed = state.categories.remove(idx);
     state.clamp_active();
     Some(removed)
@@ -268,6 +273,13 @@ pub fn toggle_timeline_visibility(state: &mut AppState) -> bool {
         .position(|c| c.cat_type == CategoryType::Timeline)
     {
         let new_hidden = !state.categories[idx].is_hidden;
+        // 唯一分类不可删，所以最后可能只剩 [私密, 时间轴] 两个。此时再隐藏一个，
+        // 标签栏就一个都不剩：position(!is_hidden) 返回 None，active_index 原地停在
+        // 隐藏分类上，用户既切不了标签，也找不到新建入口。
+        // 返回值语义是「现在是否可见」：拒绝隐藏之后它仍然可见。
+        if new_hidden && state.visible_count() <= 1 {
+            return true;
+        }
         state.categories[idx].is_hidden = new_hidden;
         if new_hidden {
             if state.active_index == idx {
@@ -299,6 +311,11 @@ pub fn toggle_secret_visibility(state: &mut AppState) -> bool {
         .position(|c| c.cat_type == CategoryType::Secret)
     {
         let new_hidden = !state.categories[idx].is_hidden;
+        // 同上：隐藏不能把可见标签数打到 0。
+        // 返回值语义是「现在是否可见」：拒绝隐藏之后它仍然可见。
+        if new_hidden && state.visible_count() <= 1 {
+            return true;
+        }
         state.categories[idx].is_hidden = new_hidden;
         if new_hidden {
             state.categories[idx].lock();
@@ -356,6 +373,19 @@ pub fn timeline_entries(
     period: Period,
 ) -> Vec<TimelineEntry> {
     let bounds = Bounds::new(now);
+    // timeline_scope 存的是分类 id，而删除分类时没人回头清理它。指向已删除分类的
+    // scope 会让下面的 id 比对滤掉每一条日程：用户看到一条空时间轴，既看不出原因，
+    // 也没有入口能把它调回来。解析不到对应分类就当成「全部」。
+    let scope = if scope == "all"
+        || !state
+            .categories
+            .iter()
+            .any(|c| c.cat_type == CategoryType::Todo && c.id == scope)
+    {
+        "all"
+    } else {
+        scope
+    };
     let mut out = Vec::new();
     for (ci, cat) in state.categories.iter().enumerate() {
         if cat.cat_type != CategoryType::Todo {
@@ -534,6 +564,22 @@ mod tests {
     }
 
     #[test]
+    fn a_scope_that_no_longer_resolves_falls_back_to_showing_everything() {
+        let s = fixture();
+        let all = timeline_entries(&s, now(), "all", Period::All);
+        // 分类被删掉之后 timeline_scope 里留下的还是那个 id，此时应当等价于「全部」，
+        // 而不是滤出一条空时间轴。
+        let dangling = timeline_entries(&s, now(), "c-deleted", Period::All);
+        assert_eq!(dangling.len(), all.len());
+        // 私密分类的 id 也解析不到待办分类，同样退回「全部」，并且不会因此漏出私密条目。
+        let secret_scope = timeline_entries(&s, now(), "c-secret", Period::All);
+        assert_eq!(secret_scope.len(), all.len());
+        assert!(!secret_scope
+            .iter()
+            .any(|e| s.categories[e.cat].todo_items[e.item].id == "t-secret"));
+    }
+
+    #[test]
     fn completed_items_sink_below_pending_ones() {
         let mut s = fixture();
         assert!(toggle_todo(&mut s, "t3"));
@@ -584,6 +630,83 @@ mod tests {
         assert!(toggle_secret_visibility(&mut s));
         assert!(!s.categories[3].is_hidden);
         assert_eq!(s.active_index, 3); // 自动激活私密分类
+    }
+
+    /// 只剩「一个可见的普通分类 + 两个隐藏的唯一分类」——唯一分类删不掉，
+    /// 所以这是用户真的能落到的最小状态。
+    fn one_visible_left() -> AppState {
+        let mut s = fixture();
+        s.categories.remove(1); // 去掉第二个待办，剩 [工作, 时间轴, 私密]
+        s.categories[1].is_hidden = true;
+        s.categories[2].is_hidden = true;
+        s.active_index = 0;
+        assert_eq!(s.visible_count(), 1);
+        s
+    }
+
+    #[test]
+    fn deleting_the_last_visible_category_is_refused() {
+        // 此前只判 categories.len() <= 1（总数）。剩下的两个是隐藏的唯一分类时，
+        // 这一删就让标签栏一个都不剩：用户切不了标签，也找不到新建入口，而内容区
+        // 还在显示某个隐藏分类 —— 无路可退。
+        let mut s = one_visible_left();
+        assert!(
+            delete_category(&mut s, 0).is_none(),
+            "删掉唯一可见分类必须被拒绝"
+        );
+        assert_eq!(s.visible_count(), 1);
+        assert_eq!(s.categories.len(), 3);
+    }
+
+    #[test]
+    fn deleting_a_hidden_category_is_still_allowed() {
+        // 拒绝的判据是"会不会让可见数归零"，不是"总数少不少"。删隐藏的不影响标签栏。
+        let mut s = fixture();
+        s.categories[1].is_hidden = true;
+        let before = s.visible_count();
+        assert!(delete_category(&mut s, 1).is_some());
+        assert_eq!(s.categories.len(), 3);
+        assert_eq!(s.visible_count(), before, "删隐藏分类不该改变可见标签数");
+    }
+
+    #[test]
+    fn hiding_the_last_visible_category_is_refused() {
+        // 另一条到零标签的路：唯一分类删不掉，最后可以只剩 [私密, 时间轴]，
+        // 再隐藏一个，position(!is_hidden) 返回 None，active_index 原地停在隐藏分类上。
+        let mut s = fixture();
+        s.categories.remove(0);
+        s.categories.remove(0); // 只剩 [时间轴, 私密]
+        s.categories[1].is_hidden = true;
+        s.active_index = 0;
+        assert_eq!(s.visible_count(), 1);
+
+        assert!(toggle_timeline_visibility(&mut s), "拒绝隐藏之后它仍然可见");
+        assert!(!s.categories[0].is_hidden, "唯一可见标签不该被隐藏");
+        assert_eq!(s.visible_count(), 1);
+
+        // 反过来：可见的只剩私密时，隐藏私密同样被拒。
+        s.categories[0].is_hidden = true;
+        s.categories[1].is_hidden = false;
+        s.active_index = 1;
+        assert!(toggle_secret_visibility(&mut s));
+        assert!(!s.categories[1].is_hidden);
+        assert_eq!(s.visible_count(), 1);
+    }
+
+    #[test]
+    fn clamp_never_leaves_the_active_index_on_a_hidden_category() {
+        // 删掉末尾的可见分类后，clamp 正好落到相邻的隐藏分类上：标签栏渲染的是 A，
+        // 内容区显示的是 B，而 B 在标签栏里根本不存在。
+        let mut s = fixture();
+        s.categories[1].is_hidden = true;
+        s.categories[2].is_hidden = true;
+        s.categories[3].is_hidden = true;
+        s.active_index = 3;
+
+        s.clamp_active();
+
+        assert_eq!(s.active_index, 0, "必须落到第一个可见分类上");
+        assert!(!s.categories[s.active_index].is_hidden);
     }
 
     #[test]

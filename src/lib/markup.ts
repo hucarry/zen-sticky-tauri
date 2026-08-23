@@ -46,10 +46,22 @@ export function renderTodoText(raw: string): string {
   return renderInline(escapeHtml(raw));
 }
 
+/**
+ * 行的块级类型。`text` 之外都是块级元素，彼此之间不需要 <br />。
+ * `ul` / `ol` 的 html 只是一个 <li>，外层容器由 renderMemoText 按连续段落开合。
+ */
+type LineKind = 'heading' | 'quote' | 'hr' | 'ul' | 'ol' | 'text';
+
 interface RenderedLine {
   html: string;
-  isBlock: boolean;
+  kind: LineKind;
 }
+
+/** 整行只有三个及以上的 - * _，或者它们以空格分隔的写法。 */
+const HR_RE = /^ *(?:-{3,}|\*{3,}|_{3,}|(?:- ){2,}-|(?:\* ){2,}\*)\s*$/;
+/** 标记之后必须有空白，否则 `*斜体*` 会被当成列表项。 */
+const UL_RE = /^ *[-*]\s+(.*)$/;
+const OL_RE = /^ *\d{1,9}\.\s+(.*)$/;
 
 /**
  * 块级结构在**转义之前**判定。
@@ -61,7 +73,7 @@ function renderLine(line: string): RenderedLine {
     const level = heading[1].length;
     return {
       html: `<h${level}>${renderInline(escapeHtml(heading[2]))}</h${level}>`,
-      isBlock: true,
+      kind: 'heading',
     };
   }
 
@@ -69,24 +81,64 @@ function renderLine(line: string): RenderedLine {
   if (quote) {
     return {
       html: `<blockquote>${renderInline(escapeHtml(quote[1]))}</blockquote>`,
-      isBlock: true,
+      kind: 'quote',
     };
   }
 
-  return { html: renderInline(escapeHtml(line)), isBlock: false };
+  // 分隔线必须排在列表之前判定：`- - -` 两条规则都能匹配，它应该是一条线。
+  if (HR_RE.test(line)) {
+    return { html: '<hr />', kind: 'hr' };
+  }
+
+  const unordered = UL_RE.exec(line);
+  if (unordered) {
+    return { html: `<li>${renderInline(escapeHtml(unordered[1]))}</li>`, kind: 'ul' };
+  }
+
+  const ordered = OL_RE.exec(line);
+  if (ordered) {
+    return { html: `<li>${renderInline(escapeHtml(ordered[1]))}</li>`, kind: 'ol' };
+  }
+
+  return { html: renderInline(escapeHtml(line)), kind: 'text' };
 }
 
-/** 备忘正文：块级结构 + 行内标记，普通行之间用 <br /> 连接。 */
+/**
+ * 备忘正文：块级结构 + 行内标记，普通行之间用 <br /> 连接。
+ *
+ * 连续的同类列表行合并进同一个 <ul>/<ol>：逐行各包一层容器的话，浏览器会把每一项
+ * 当成独立列表，项与项之间多出外边距，有序号还会每行重新从 1 数起。
+ */
 export function renderMemoText(raw: string): string {
   if (!raw) return '';
   const lines = raw.split('\n').map(renderLine);
 
-  return lines.reduce((acc, cur, i) => {
-    if (i === 0) return cur.html;
-    // 标题与引用本身就是块级元素，两侧再加 <br /> 会多出一个空行。
-    const separator = lines[i - 1].isBlock || cur.isBlock ? '' : '<br />';
-    return acc + separator + cur.html;
-  }, '');
+  let html = '';
+  let openList: 'ul' | 'ol' | null = null;
+
+  lines.forEach((cur, i) => {
+    if (cur.kind === 'ul' || cur.kind === 'ol') {
+      if (openList !== cur.kind) {
+        if (openList) html += `</${openList}>`;
+        html += `<${cur.kind}>`;
+        openList = cur.kind;
+      }
+      html += cur.html;
+      return;
+    }
+
+    if (openList) {
+      html += `</${openList}>`;
+      openList = null;
+    }
+
+    // 标题、引用、分隔线、列表本身就是块级元素，两侧再加 <br /> 会多出一个空行。
+    if (i > 0 && lines[i - 1].kind === 'text' && cur.kind === 'text') html += '<br />';
+    html += cur.html;
+  });
+
+  if (openList) html += `</${openList}>`;
+  return html;
 }
 
 /**
@@ -128,5 +180,7 @@ export function domToMarkdown(root: HTMLElement | null): string {
   for (const child of Array.from(root.childNodes)) {
     result += walk(child);
   }
+  // 换行压成空格：调用方只有待办条目与子任务，它们都是单行文本，粘贴进来的多行内容
+  // 必须收成一行。备忘正文不经过这里 —— MemoView 用的是 textarea，本身就是纯文本。
   return result.trim().replace(/\n+/g, ' ');
 }

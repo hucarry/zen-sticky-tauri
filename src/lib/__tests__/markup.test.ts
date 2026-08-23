@@ -103,3 +103,56 @@ describe('renderMemoText 的块级结构', () => {
     expect(renderMemoText('')).toBe('');
   });
 });
+
+describe('renderMemoText 的列表与分隔线', () => {
+  it('工具栏与种子笔记承诺的三种语法都能渲染', () => {
+    // 修复前这三行原样输出：工具栏有「无序列表」按钮、种子笔记还在教用户写
+    // `- `、`1. `、`---`，渲染器却一个都不支持。
+    expect(renderMemoText('- 无序项')).toBe('<ul><li>无序项</li></ul>');
+    expect(renderMemoText('1. 有序项')).toBe('<ol><li>有序项</li></ol>');
+    expect(renderMemoText('---')).toBe('<hr />');
+  });
+
+  it('连续的同类列表行合并进一个容器', () => {
+    expect(renderMemoText('- 甲\n- 乙')).toBe('<ul><li>甲</li><li>乙</li></ul>');
+    expect(renderMemoText('1. 甲\n2. 乙')).toBe('<ol><li>甲</li><li>乙</li></ol>');
+  });
+
+  it('列表类型切换时关掉上一个容器', () => {
+    expect(renderMemoText('- 甲\n1. 乙')).toBe('<ul><li>甲</li></ul><ol><li>乙</li></ol>');
+  });
+
+  it('列表结束后容器被闭合，后续普通行不再被吞进去', () => {
+    expect(renderMemoText('- 甲\n正文')).toBe('<ul><li>甲</li></ul>正文');
+    expect(renderMemoText('正文\n- 甲')).toBe('正文<ul><li>甲</li></ul>');
+  });
+
+  it('列表项内部仍然套用行内标记，并且照样转义', () => {
+    expect(renderMemoText('- **粗**')).toBe('<ul><li><b>粗</b></li></ul>');
+    expect(renderMemoText('- <script>x</script>')).toBe(
+      '<ul><li>&lt;script&gt;x&lt;/script&gt;</li></ul>'
+    );
+  });
+
+  it('星号列表不会把斜体误判成列表项', () => {
+    // 标记之后必须有空白，否则 *斜体* 会变成一个列表项
+    expect(renderMemoText('*斜体*')).toBe('<i>斜体</i>');
+    expect(renderMemoText('* 列表项')).toBe('<ul><li>列表项</li></ul>');
+  });
+
+  it('分隔线优先于列表，空格分隔的写法同样成立', () => {
+    expect(renderMemoText('- - -')).toBe('<hr />');
+    expect(renderMemoText('***')).toBe('<hr />');
+    expect(renderMemoText('___')).toBe('<hr />');
+    // 两个短横不成线，也不是列表项
+    expect(renderMemoText('--')).toBe('--');
+  });
+
+  it('列表与分隔线两侧不额外插入 <br />', () => {
+    expect(renderMemoText('甲\n---\n乙')).toBe('甲<hr />乙');
+  });
+
+  it('有序列表的序号由容器接管，不写进条目文本', () => {
+    expect(renderMemoText('3. 甲')).toBe('<ol><li>甲</li></ol>');
+  });
+});

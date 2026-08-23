@@ -77,14 +77,16 @@ import {
   Edit3,
 } from 'lucide-vue-next';
 import { renderMemoText } from '../lib/markup';
+import { applyBlockPrefix } from '../lib/blockformat';
 import { debounce } from '../lib/debounce';
 
 const props = defineProps<{
+  catId: string;
   memoText: string;
 }>();
 
 const emit = defineEmits<{
-  (e: 'update-memo', text: string): void;
+  (e: 'update-memo', catId: string, text: string): void;
 }>();
 
 const localText = ref(props.memoText || '');
@@ -101,7 +103,8 @@ watch(
 );
 
 function handleInput() {
-  pushMemo(localText.value);
+  // 击键时就把 catId 一起交给防抖：等它 400ms 后落地，props.catId 可能已经换人了。
+  pushMemo(props.catId, localText.value);
 }
 
 /**
@@ -109,7 +112,7 @@ function handleInput() {
  * 全量落盘、还顺带 copy 一次备份 —— 一次击键一次全盘写。
  * flush 在失焦与卸载时调用，否则最后一段输入会随定时器一起消失。
  */
-const pushMemo = debounce((text: string) => emit('update-memo', text), 400);
+const pushMemo = debounce((catId: string, text: string) => emit('update-memo', catId, text), 400);
 
 function handleBlur() {
   pushMemo.flush();
@@ -119,6 +122,20 @@ onUnmounted(() => {
   pushMemo.flush();
 });
 
+/** 切换便签之前由 App 调用：先把这条便签欠下的那次写入交出去。 */
+defineExpose({ flushPending: () => pushMemo.flush() });
+
+/**
+ * 块级标记只在行首成立，所以它和「包裹选区」的行内标记不能共用一套位置计算。
+ * 此前三者混在同一张表里，前缀被插到光标处 —— 在 `abc|def` 中间点「标题」得到
+ * `abc## def`，既不是标题，又污染了正文。
+ */
+const BLOCK_PREFIXES: Record<string, string> = {
+  heading: '## ',
+  list: '- ',
+  quote: '> ',
+};
+
 function applyFormat(format: string) {
   const el = textareaRef.value;
   if (!el) return;
@@ -126,6 +143,14 @@ function applyFormat(format: string) {
   const start = el.selectionStart;
   const end = el.selectionEnd;
   const val = el.value;
+
+  const prefix = BLOCK_PREFIXES[format];
+  if (prefix) {
+    const next = applyBlockPrefix(val, start, end, prefix);
+    commitFormat(el, next.text, next.selectionStart, next.selectionEnd);
+    return;
+  }
+
   const sel = val.substring(start, end);
 
   // 必须全部使用标记语法。正文现在会先转义再渲染（v-html 的注入防护），
@@ -135,21 +160,27 @@ function applyFormat(format: string) {
     italic: ['*', '*'],
     underline: ['++', '++'],
     strike: ['~~', '~~'],
-    heading: ['## ', ''],
-    list: ['- ', ''],
-    quote: ['> ', ''],
     code: ['`', '`'],
   };
 
   const [open, close] = tags[format] || ['', ''];
-  localText.value = val.substring(0, start) + open + sel + close + val.substring(end);
-  // 工具栏是一次明确的编辑动作，不必等防抖窗口
-  pushMemo(localText.value);
+  commitFormat(
+    el,
+    val.substring(0, start) + open + sel + close + val.substring(end),
+    start + open.length,
+    end + open.length
+  );
+}
+
+/** 工具栏是一次明确的编辑动作，不必等防抖窗口；光标复位到刚处理的那段文本上。 */
+function commitFormat(el: HTMLTextAreaElement, text: string, from: number, to: number) {
+  localText.value = text;
+  pushMemo(props.catId, localText.value);
   pushMemo.flush();
 
   requestAnimationFrame(() => {
     el.focus();
-    el.setSelectionRange(start + open.length, end + open.length);
+    el.setSelectionRange(from, to);
   });
 }
 

@@ -177,6 +177,7 @@ pub enum Bucket {
     ThisMonth,
     Later,
     Someday,
+    Done,
 }
 
 impl Bucket {
@@ -191,6 +192,7 @@ impl Bucket {
             Bucket::ThisMonth => "this_month",
             Bucket::Later => "later",
             Bucket::Someday => "someday",
+            Bucket::Done => "done",
         }
     }
 
@@ -204,6 +206,8 @@ impl Bucket {
             Bucket::ThisMonth => 5,
             Bucket::Later => 6,
             Bucket::Someday => 7,
+            // 排在最后：这是历史记录，不该把还没到期的事往下挤。
+            Bucket::Done => 8,
         }
     }
 
@@ -218,6 +222,7 @@ impl Bucket {
             Bucket::ThisMonth => "本月待办".to_string(),
             Bucket::Later => "远期规划".to_string(),
             Bucket::Someday => "待定安排".to_string(),
+            Bucket::Done => "已完成".to_string(),
         }
     }
 }
@@ -230,6 +235,14 @@ pub fn classify(due: Option<NaiveDateTime>, completed: bool, now: NaiveDateTime)
         return Bucket::Overdue;
     }
     let today = now.date();
+    // 已完成且截止日在今天之前的条目单独归组。此前它们会掉进下面的 `due <= end_of_week`
+    // —— 那个判据没有下界，对任何过去的时间都成立，于是上个月完成的任务会显示在
+    // 「本周后续」里，冒充还没做的事。判据只看「是否已经过了今天」，不掺和周月边界，
+    // 顺带保证了后面几个只判上界的区间判据是安全的：能走到那里的截止时间一定不早于
+    // 今天零点。
+    if completed && due < start_of_day(today) {
+        return Bucket::Done;
+    }
     let d = due.date();
     if d == today {
         Bucket::Today
@@ -260,6 +273,32 @@ fn at(d: NaiveDate, h: u32, m: u32) -> NaiveDateTime {
     d.and_hms_opt(h, m, 0).unwrap_or_else(|| start_of_day(d))
 }
 
+/// 「本周 / 本月」这类以区间末尾为截止时间的预设：末尾那一刻已经过去时（周日 18:00
+/// 之后点「本周」、月末当天 18:00 之后点「本月」）退到今天日终。今天仍然落在这个
+/// 区间里，标签依旧成立，而待办也不会一创建就是逾期状态。
+fn period_end_deadline(period_end: NaiveDateTime, now: NaiveDateTime) -> NaiveDateTime {
+    if period_end > now {
+        period_end
+    } else {
+        end_of_day(now.date())
+    }
+}
+
+/// 星期几预设的共用规则：本周那一天已经过去就顺延一周，并换用「下周X」的标签。
+/// 标签和实际写入的时间必须始终一致 —— 按钮上写着「本周五」却设定了上个周五，
+/// 用户没有任何办法察觉。
+fn weekday_slot(
+    labels: (&'static str, &'static str),
+    due: NaiveDateTime,
+    now: NaiveDateTime,
+) -> (&'static str, NaiveDateTime) {
+    if due > now {
+        (labels.0, due)
+    } else {
+        (labels.1, due + Duration::days(7))
+    }
+}
+
 pub fn presets(now: NaiveDateTime) -> Vec<Preset> {
     let today = now.date();
     let week_start = start_of_week_date(today);
@@ -286,7 +325,7 @@ pub fn presets(now: NaiveDateTime) -> Vec<Preset> {
         },
         Preset {
             label: "本周",
-            due: Some(at(sunday, 18, 0)),
+            due: Some(period_end_deadline(at(sunday, 18, 0), now)),
             color: "#8b5cf6",
         },
         Preset {
@@ -296,7 +335,7 @@ pub fn presets(now: NaiveDateTime) -> Vec<Preset> {
         },
         Preset {
             label: "本月",
-            due: Some(at(month_last, 18, 0)),
+            due: Some(period_end_deadline(at(month_last, 18, 0), now)),
             color: "#f59e0b",
         },
         Preset {
@@ -315,6 +354,16 @@ pub fn presets(now: NaiveDateTime) -> Vec<Preset> {
 pub fn picker_presets(now: NaiveDateTime) -> Vec<Preset> {
     let today = now.date();
     let week_start = start_of_week_date(today);
+    let (friday_label, friday_due) = weekday_slot(
+        ("本周五 18:00", "下周五 18:00"),
+        at(week_start + Duration::days(4), 18, 0),
+        now,
+    );
+    let (saturday_label, saturday_due) = weekday_slot(
+        ("本周六 10:00", "下周六 10:00"),
+        at(week_start + Duration::days(5), 10, 0),
+        now,
+    );
     vec![
         Preset {
             label: "今日 18:00",
@@ -332,8 +381,8 @@ pub fn picker_presets(now: NaiveDateTime) -> Vec<Preset> {
             color: "#3b82f6",
         },
         Preset {
-            label: "本周五 18:00",
-            due: Some(at(week_start + Duration::days(4), 18, 0)),
+            label: friday_label,
+            due: Some(friday_due),
             color: "#8b5cf6",
         },
         Preset {
@@ -342,14 +391,12 @@ pub fn picker_presets(now: NaiveDateTime) -> Vec<Preset> {
             color: "#8b5cf6",
         },
         Preset {
-            label: "本周六 10:00",
-            due: Some(at(week_start + Duration::days(5), 10, 0)),
+            label: saturday_label,
+            due: Some(saturday_due),
             color: "#10b981",
         },
     ]
 }
-
-pub const CLOCK_CHOICES: &[&str] = &["09:00", "12:00", "14:30", "18:00", "20:00", "22:00"];
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct DayCell {
@@ -541,7 +588,7 @@ mod tests {
     }
 
     #[test]
-    fn classify_walks_the_eight_buckets() {
+    fn classify_walks_every_bucket() {
         let now = dt("2026-08-21T12:00");
         assert_eq!(
             classify(Some(dt("2026-08-21T18:00")), false, now),
@@ -572,6 +619,105 @@ mod tests {
     }
 
     #[test]
+    fn completed_items_past_their_deadline_stop_polluting_future_buckets() {
+        // 周五中午。周一起算的本周是 08-17 ~ 08-23。
+        let now = dt("2026-08-21T12:00");
+
+        // 上个月完成的任务。此前 `due <= end_of_week` 没有下界，它会显示在「本周后续」。
+        assert_eq!(
+            classify(Some(dt("2026-07-15T18:00")), true, now),
+            Bucket::Done
+        );
+        // 去年的更是如此。
+        assert_eq!(
+            classify(Some(dt("2025-12-01T18:00")), true, now),
+            Bucket::Done
+        );
+
+        // 未完成的仍然走逾期，语义没变。
+        assert_eq!(
+            classify(Some(dt("2026-07-15T18:00")), false, now),
+            Bucket::Overdue
+        );
+
+        // 判据是「截止日在今天之前」，不掺和周月边界 —— 昨天完成的同样归入已完成，
+        // 而不是留在「本周后续」里冒充还没做的事。
+        assert_eq!(
+            classify(Some(dt("2026-08-20T18:00")), true, now),
+            Bucket::Done
+        );
+
+        // 今天早些时候完成的仍属今日：今天这一格还没走完，条目留在原位更符合直觉。
+        assert_eq!(
+            classify(Some(dt("2026-08-21T09:00")), true, now),
+            Bucket::Today
+        );
+        // 提前完成、截止日还没到的，桶也不变。
+        assert_eq!(
+            classify(Some(dt("2026-08-22T18:00")), true, now),
+            Bucket::Tomorrow
+        );
+        assert_eq!(
+            classify(Some(dt("2026-09-10T18:00")), true, now),
+            Bucket::Later
+        );
+    }
+
+    #[test]
+    fn the_done_bucket_sorts_last_and_does_not_claim_to_be_pending() {
+        let now = dt("2026-08-21T12:00");
+        assert_eq!(Bucket::Done.key(), "done");
+        assert_eq!(Bucket::Done.label(now), "已完成");
+        assert!(Bucket::Done.order() > Bucket::Someday.order());
+    }
+
+    #[test]
+    fn weekday_picker_presets_never_hand_back_a_past_deadline() {
+        // 周六中午：本周五 18:00 与本周六 10:00 都已经过去。
+        let now = dt("2026-08-22T12:00");
+        let p = picker_presets(now);
+        let by = |name: &str| p.iter().find(|x| x.label == name).map(|x| x.due);
+
+        assert_eq!(by("本周五 18:00"), None, "已经过去的日子不该还挂在按钮上");
+        assert_eq!(by("下周五 18:00"), Some(Some(dt("2026-08-28T18:00"))));
+        assert_eq!(by("下周六 10:00"), Some(Some(dt("2026-08-29T10:00"))));
+
+        for preset in &p {
+            if let Some(due) = preset.due {
+                assert!(due > now, "预设「{}」给出了已过期的截止时间", preset.label);
+            }
+        }
+    }
+
+    #[test]
+    fn weekday_picker_presets_keep_this_weeks_labels_while_they_are_still_ahead() {
+        // 周四：两个日子都还没到，标签不该被改写。
+        let now = dt("2026-08-20T12:00");
+        let p = picker_presets(now);
+        let by = |name: &str| p.iter().find(|x| x.label == name).unwrap().due;
+        assert_eq!(by("本周五 18:00"), Some(dt("2026-08-21T18:00")));
+        assert_eq!(by("本周六 10:00"), Some(dt("2026-08-22T10:00")));
+    }
+
+    #[test]
+    fn period_end_presets_fall_back_to_end_of_today_once_the_boundary_passed() {
+        // 周日 20:00：「本周」原本指向本周日 18:00，已经过去两小时。
+        let sunday_evening = dt("2026-08-23T20:00");
+        let p = presets(sunday_evening);
+        let by = |name: &str| p.iter().find(|x| x.label == name).unwrap().due;
+        assert_eq!(by("本周"), Some(dt("2026-08-23T23:59:59.999")));
+        // 今天仍在本周之内，所以标签依旧成立，而且不再一创建就逾期。
+        assert!(by("本周").unwrap() > sunday_evening);
+
+        // 月末当天 20:00 点「本月」同理。
+        let month_end_evening = dt("2026-08-31T20:00");
+        let q = presets(month_end_evening);
+        let by_q = |name: &str| q.iter().find(|x| x.label == name).unwrap().due;
+        assert_eq!(by_q("本月"), Some(dt("2026-08-31T23:59:59.999")));
+        assert!(by_q("本月").unwrap() > month_end_evening);
+    }
+
+    #[test]
     fn bucket_order_is_display_order() {
         let mut all = [
             Bucket::Someday,
@@ -582,10 +728,12 @@ mod tests {
             Bucket::Tomorrow,
             Bucket::ThisWeek,
             Bucket::DayAfter,
+            Bucket::Done,
         ];
         all.sort_by_key(|b| b.order());
         assert_eq!(all[0], Bucket::Overdue);
         assert_eq!(all[7], Bucket::Someday);
+        assert_eq!(all[8], Bucket::Done);
     }
 
     #[test]

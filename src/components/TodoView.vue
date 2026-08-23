@@ -222,6 +222,7 @@ import { ref, computed } from 'vue';
 import { Check, Clock, ListTree, Pin, X, ChevronDown } from 'lucide-vue-next';
 import type { TodoItem } from '../types';
 import { renderTodoText, domToMarkdown } from '../lib/markup';
+import { formatSmartDue } from '../lib/localdate';
 
 const props = defineProps<{
   todoItems: TodoItem[];
@@ -272,27 +273,6 @@ function handleSubtaskTextBlur(id: string, subtaskId: string, event: FocusEvent)
 function isOverdue(due: string | null): boolean {
   if (!due) return false;
   return new Date(due) < new Date();
-}
-
-function formatSmartDue(due: string | null): string {
-  if (!due) return '';
-  const d = new Date(due);
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const clock = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-
-  const isToday = d.toDateString() === now.toDateString();
-  if (isToday) return `today ${clock}`;
-
-  const yesterday = new Date(now);
-  yesterday.setDate(yesterday.getDate() - 1);
-  if (d.toDateString() === yesterday.toDateString()) return `yesterday ${clock}`;
-
-  const tomorrow = new Date(now);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  if (d.toDateString() === tomorrow.toDateString()) return `tomorrow ${clock}`;
-
-  return `${d.getMonth() + 1}/${d.getDate()} ${clock}`;
 }
 
 function getSubtaskProgress(item: TodoItem): string {

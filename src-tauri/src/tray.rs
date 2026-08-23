@@ -1,4 +1,3 @@
-use chrono::Local;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu},
@@ -90,7 +89,7 @@ pub fn build_tray_menu<R: Runtime>(app: &AppHandle<R>) -> Result<Menu<R>, tauri:
         let reset_seed = MenuItem::with_id(
             app,
             "tray_debug_reset_seed",
-            "🌱 重置为种子数据 (Reset to Seed)",
+            "🌱 重置为初始数据（会清空全部便签）",
             true,
             None::<String>,
         )?;
@@ -208,7 +207,7 @@ fn handle_tray_menu_event<R: Runtime>(app: &AppHandle<R>, menu_id: &str) {
                 let mut guard = state_wrapper.state.lock().unwrap();
                 guard.is_pinned = !guard.is_pinned;
                 let is_pinned = guard.is_pinned;
-                let _ = storage::save_app_state(&guard);
+                state_wrapper.persist(&guard);
                 let wire = guard.for_ipc();
                 drop(guard);
 
@@ -263,16 +262,15 @@ fn handle_tray_menu_event<R: Runtime>(app: &AppHandle<R>, menu_id: &str) {
             }
         }
         "tray_debug_reset_seed" => {
-            let now = Local::now().naive_local();
-            let seed = storage::get_seed_state(now);
-            if let Some(state_wrapper) = app.try_state::<AppStateWrapper>() {
-                let mut guard = state_wrapper.state.lock().unwrap();
-                *guard = seed;
-                let _ = storage::save_app_state(&guard);
-                let wire = guard.for_ipc();
-                drop(guard);
-                let _ = app.emit("state-refreshed", wire);
+            // 这里过去直接改写受管状态并立刻落盘：release 版只要在托盘打开调试菜单，
+            // 一次误点就能清空全部便签 —— 没有确认，也没有撤销（它绕开了 undo 栈）。
+            // 现在托盘只负责把窗口叫到前面、请前端弹确认框，真正的重置走
+            // commands::reset_to_seed，那条路径会先压一份撤销快照。
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.set_focus();
             }
+            let _ = app.emit("tray-request-reset-seed", ());
         }
         "tray_debug_reset_window" => {
             if let Some(window) = app.get_webview_window("main") {
