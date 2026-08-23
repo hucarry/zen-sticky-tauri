@@ -11,9 +11,17 @@ Zen Sticky 的设计定位为“**沉浸、无干扰、触手可及的桌面实�
 - **无边框半透明视效**：窗口去除了操作系统原生粗笨标题栏，背景支持毛玻璃/亚克力质感，与用户桌面壁纸自然融为一体。
 - **色彩情绪引导**：通过精心调配的莫兰迪低饱和色系，降低长时间常驻桌面的视觉疲劳。
 
+<div align="center" style="margin: 20px 0;">
+  <img src="./assets/zen-sticky-showcase.png" alt="Zen Sticky 主界面视觉规范" width="85%" style="border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.15);" />
+</div>
+
 ---
 
 ## 2. 7 大主题调色板规范 (`PALETTES`)
+
+<div align="center" style="margin: 20px 0;">
+  <img src="./assets/zen-sticky-multiview.png" alt="7 大主题调色板与视图预览" width="85%" style="border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.15);" />
+</div>
 
 系统中每个便签分类均可独立指定主题配色，并在切换书签时动态平滑过渡整体界面的背景色、边框色与文字前景色：
 

@@ -12,6 +12,10 @@
 
 [功能特性](#-功能特性) • [技术架构](#-技术架构) • [快速上手](#-快速上手) • [开发文档](#-开发文档) • [安全设计](#-安全设计)
 
+<br/>
+
+<img src="./docs/assets/zen-sticky-showcase.png" alt="Zen Sticky 主界面预览" width="88%" style="border-radius: 12px; box-shadow: 0 12px 36px rgba(0,0,0,0.25);" />
+
 </div>
 
 ---
@@ -19,6 +23,10 @@
 ## 📖 项目简介
 
 **Zen Sticky** 旨在提供一种非侵入式、极简且高效的桌面常驻效率工具。结合了 Rust 的原生级性能与内存安全性，以及 Vue 3 现代响应式界面的流畅交互体验。支持无边框亚克力/拟物便签贴纸风格、左侧凸出实体书签切换、多层级待办事项、跨分类时间轴看板，以及基于现代密码学（Argon2id + XChaCha20-Poly1305）的私密备忘录。
+
+<div align="center">
+  <img src="./docs/assets/zen-sticky-multiview.png" alt="Zen Sticky 多视图与主题预览" width="88%" style="border-radius: 12px; box-shadow: 0 12px 36px rgba(0,0,0,0.25);" />
+</div>
 
 ---
 
