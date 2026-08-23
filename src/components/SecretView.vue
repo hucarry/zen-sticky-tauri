@@ -155,6 +155,7 @@ watch(
     if (!val) {
       pin.value = '';
       lastAttempt = '';
+      plainText.value = '';
     }
     focusAppropriateInput();
   }

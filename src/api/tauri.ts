@@ -10,8 +10,10 @@ import type {
   DockState,
   TimelineGroup,
 } from '../types';
+import { mockInvoke } from './mock';
 
 const DRAIN_CMD = 'take_save_error';
+const IS_BROWSER_MOCK = typeof window !== 'undefined' && !('__TAURI_INTERNALS__' in window);
 
 type SaveFailureReporter = (message: string) => void;
 
@@ -40,15 +42,12 @@ async function drainSaveError(): Promise<void> {
 }
 
 const invoke = async <T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
+  if (IS_BROWSER_MOCK) return mockInvoke<T>(cmd, args);
   try {
     const result = await tauriInvoke<T>(cmd, args);
     if (cmd !== DRAIN_CMD) void drainSaveError();
     return result;
   } catch (err) {
-    if (typeof window !== 'undefined' && !('__TAURI_INTERNALS__' in window)) {
-      console.warn(`[Mock Invoke] ${cmd}`, args);
-      return null as unknown as T;
-    }
     console.error(`[IPC Error] ${cmd}:`, err);
     throw err;
   }
@@ -146,4 +145,5 @@ export const api = {
   getWindowDockInfo: () => invoke<DockInfo>('get_window_dock_info'),
   setWindowDockState: (side: DockSide, state: DockState, tabWidth?: number) =>
     invoke<void>('set_window_dock_state', { side, state, tabWidth }),
+  saveWindowGeometry: () => invoke<void>('save_window_geometry'),
 };

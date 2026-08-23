@@ -5,7 +5,8 @@ use tauri::{
     AppHandle, Emitter, Manager, PhysicalSize, Runtime, WebviewWindow,
 };
 
-use crate::commands::AppStateWrapper;
+use crate::commands::{persist_window_geometry, AppStateWrapper};
+use crate::models::Geometry;
 use crate::storage;
 
 pub const TRAY_ID: &str = "zen-sticky-tray";
@@ -221,8 +222,13 @@ fn handle_tray_menu_event<R: Runtime>(app: &AppHandle<R>, menu_id: &str) {
             if let Some(state_wrapper) = app.try_state::<AppStateWrapper>() {
                 let mut guard = state_wrapper.state.lock().unwrap();
                 let idx = guard.active_index;
+                let mut locked_id = None;
                 if let Some(cat) = guard.categories.get_mut(idx) {
                     cat.lock();
+                    locked_id = Some(cat.id.clone());
+                }
+                if let Some(id) = locked_id {
+                    state_wrapper.forget_session_key(&id);
                 }
                 let wire = guard.for_ipc();
                 drop(guard);
@@ -276,6 +282,20 @@ fn handle_tray_menu_event<R: Runtime>(app: &AppHandle<R>, menu_id: &str) {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_size(PhysicalSize::new(328, 440));
                 let _ = window.center();
+                if let (Ok(position), Ok(size), Some(state_wrapper)) = (
+                    window.outer_position(),
+                    window.outer_size(),
+                    app.try_state::<AppStateWrapper>(),
+                ) {
+                    let mut guard = state_wrapper.state.lock().unwrap();
+                    guard.window_geometry = Some(Geometry {
+                        x: position.x,
+                        y: position.y,
+                        width: size.width,
+                        height: size.height,
+                    });
+                    state_wrapper.persist(&guard);
+                }
                 let _ = window.show();
                 let _ = window.set_focus();
             }
@@ -289,6 +309,12 @@ fn handle_tray_menu_event<R: Runtime>(app: &AppHandle<R>, menu_id: &str) {
             }
         }
         "tray_quit" => {
+            if let (Some(state_wrapper), Some(window)) = (
+                app.try_state::<AppStateWrapper>(),
+                app.get_webview_window("main"),
+            ) {
+                let _ = persist_window_geometry(&window, &state_wrapper);
+            }
             app.exit(0);
         }
         _ => {}

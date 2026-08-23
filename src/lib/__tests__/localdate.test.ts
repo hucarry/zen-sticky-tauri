@@ -1,10 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  toLocalDateStr,
-  toLocalTimeStr,
-  todayLocalDateStr,
-  formatSmartDue,
-} from '../localdate';
+import { toLocalDateStr, toLocalTimeStr, todayLocalDateStr, formatSmartDue } from '../localdate';
 
 describe('toLocalDateStr', () => {
   it('用本地字段而非 UTC', () => {

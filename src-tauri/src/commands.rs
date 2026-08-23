@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, State, WebviewWindow};
+use tauri::{AppHandle, Runtime, State, WebviewWindow};
 
 pub struct AppStateWrapper {
     pub state: Mutex<AppState>,
@@ -164,7 +164,7 @@ impl AppStateWrapper {
     }
 
     /// 上锁 / 分类消失时丢掉密钥，别让它在内存里躺到进程结束。
-    fn forget_session_key(&self, cat_id: &str) {
+    pub(crate) fn forget_session_key(&self, cat_id: &str) {
         self.session_keys.lock().unwrap().remove(cat_id);
     }
 
@@ -1033,7 +1033,8 @@ pub fn close_window(window: WebviewWindow) {
 }
 
 #[tauri::command]
-pub fn exit_app(app: AppHandle) {
+pub fn exit_app(app: AppHandle, window: WebviewWindow, app_state: State<'_, AppStateWrapper>) {
+    let _ = persist_window_geometry(&window, &app_state);
     app.exit(0);
 }
 
@@ -1045,6 +1046,28 @@ pub fn minimize_window(window: WebviewWindow) {
 #[tauri::command]
 pub fn start_dragging(window: WebviewWindow) {
     let _ = window.start_dragging();
+}
+
+/// 保存当前原生窗口的实际位置和尺寸。窗口移动/缩放事件由前端节流后调用，
+/// 不进入内容撤销栈，但和便签数据一起原子落盘。
+#[tauri::command]
+pub fn save_window_geometry(
+    window: WebviewWindow,
+    app_state: State<'_, AppStateWrapper>,
+) -> Result<(), String> {
+    persist_window_geometry(&window, &app_state)
+}
+
+pub(crate) fn persist_window_geometry<R: Runtime>(
+    window: &WebviewWindow<R>,
+    app_state: &AppStateWrapper,
+) -> Result<(), String> {
+    let position = window.outer_position().map_err(|e| e.to_string())?;
+    let size = window.outer_size().map_err(|e| e.to_string())?;
+    let mut guard = app_state.state.lock().unwrap();
+    guard.window_geometry = Some(normalized_geometry(position, size));
+    app_state.persist(&guard);
+    Ok(())
 }
 
 #[derive(Debug, Serialize)]
@@ -1123,6 +1146,18 @@ fn width_to_restore(remembered_px: u32, tab_px: u32, scale: f64) -> u32 {
         remembered_px
     } else {
         ((DEFAULT_WINDOW_WIDTH * scale) as u32).max(tab_px.saturating_add(1))
+    }
+}
+
+fn normalized_geometry(
+    position: tauri::PhysicalPosition<i32>,
+    size: tauri::PhysicalSize<u32>,
+) -> crate::models::Geometry {
+    crate::models::Geometry {
+        x: position.x,
+        y: position.y,
+        width: size.width.max(50),
+        height: size.height.max(200),
     }
 }
 
@@ -1616,5 +1651,27 @@ mod tests {
         // 兜底宽度本身必须能通过「已展开」判断，否则会被下一次收起当成窄条丢掉。
         let tab = 58;
         assert!(looks_expanded(width_to_restore(0, tab, 1.0), tab));
+    }
+
+    #[test]
+    fn window_geometry_respects_minimum_dimensions() {
+        let geometry = normalized_geometry(
+            tauri::PhysicalPosition::new(-12, 34),
+            tauri::PhysicalSize::new(1, 2),
+        );
+        assert_eq!(geometry.x, -12);
+        assert_eq!(geometry.y, 34);
+        assert_eq!(geometry.width, 50);
+        assert_eq!(geometry.height, 200);
+    }
+
+    #[test]
+    fn forgetting_a_session_key_removes_the_cached_secret_material() {
+        let wrapper = AppStateWrapper::new(AppState::default(), None);
+        let (_, key) = crypto::seal_and_keep("hunter2!", "机密正文").unwrap();
+        wrapper.remember_session_key("secret-cat", key);
+        assert!(wrapper.session_key("secret-cat").is_some());
+        wrapper.forget_session_key("secret-cat");
+        assert!(wrapper.session_key("secret-cat").is_none());
     }
 }

@@ -15,7 +15,7 @@ Zen Sticky 所有本地持久化文件统一托管在操作系统的标准应用
 - **核心文件分布**：
   - `zen_data.json`：主数据存储文件（格式化 JSON，当前 Schema v3）。
   - `zen_data.json.bak`：上一版本的安全备份副本。
-  - `zen_data.json.tmp`：临时写入文件，用于原子重命名（Atomic Rename）。
+  - `zen_data.json.<pid>.tmp`：带进程号的临时写入文件，用于原子重命名（Atomic Rename），避免多实例互相覆盖。
   - `images/`：便签图片/截图存储专用子目录。
 
 ---

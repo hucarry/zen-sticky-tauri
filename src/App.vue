@@ -1502,10 +1502,20 @@ function handleWindowMouseUp() {
 }
 
 let unlistenMoved: (() => void) | null = null;
+let unlistenResized: (() => void) | null = null;
 let unlistenStateRefreshed: UnlistenFn | null = null;
 let unlistenResetRequest: UnlistenFn | null = null;
 let moveDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 let initialDockTimer: ReturnType<typeof setTimeout> | null = null;
+let geometrySaveTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleGeometrySave() {
+  if (geometrySaveTimer) clearTimeout(geometrySaveTimer);
+  geometrySaveTimer = setTimeout(() => {
+    geometrySaveTimer = null;
+    void api.saveWindowGeometry().catch(err => console.warn('窗口几何保存失败:', err));
+  }, 400);
+}
 
 onMounted(async () => {
   // 必须在 initData 之前注册：首帧的 get_initial_data 也要能带回待报的落盘失败。
@@ -1528,11 +1538,13 @@ onMounted(async () => {
     const win = getCurrentWebviewWindow();
     if (win) {
       unlistenMoved = await win.onMoved(() => {
+        scheduleGeometrySave();
         if (moveDebounceTimer) clearTimeout(moveDebounceTimer);
         moveDebounceTimer = setTimeout(() => {
           checkDockPosition();
         }, 200);
       });
+      unlistenResized = await win.onResized(() => scheduleGeometrySave());
     }
   } catch (e) {
     console.warn('onMoved listener failed:', e);
@@ -1541,7 +1553,14 @@ onMounted(async () => {
   try {
     unlistenStateRefreshed = await listen<AppState>('state-refreshed', event => {
       if (event.payload) {
+        const wasSecretUnlocked =
+          currentCategory.value?.cat_type === 'secret' && currentCategory.value.is_unlocked;
         state.value = event.payload;
+        const active = state.value.categories[state.value.active_index];
+        if (wasSecretUnlocked && (!active || !active.is_unlocked)) {
+          unlockedSecretText.value = '';
+          secretError.value = '';
+        }
         showToast('已同步最新状态');
       }
     });
@@ -1572,10 +1591,12 @@ onUnmounted(() => {
   window.removeEventListener('input', handleSelectionChange, true);
   document.removeEventListener('selectionchange', handleSelectionChange);
   if (unlistenMoved) unlistenMoved();
+  if (unlistenResized) unlistenResized();
   if (unlistenStateRefreshed) unlistenStateRefreshed();
   if (unlistenResetRequest) unlistenResetRequest();
   if (collapseTimer) clearTimeout(collapseTimer);
   if (moveDebounceTimer) clearTimeout(moveDebounceTimer);
+  if (geometrySaveTimer) clearTimeout(geometrySaveTimer);
   if (mouseUpTimer) clearTimeout(mouseUpTimer);
   if (initialDockTimer) clearTimeout(initialDockTimer);
   for (const timer of toastTimers.values()) clearTimeout(timer);

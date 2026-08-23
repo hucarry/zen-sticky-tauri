@@ -9,7 +9,7 @@ pub mod tray;
 
 use chrono::Local;
 use commands::AppStateWrapper;
-use tauri::Manager;
+use tauri::{Manager, PhysicalPosition, PhysicalSize};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -40,6 +40,20 @@ pub fn run() {
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.set_always_on_top(true);
                 }
+            }
+
+            let geometry = app
+                .state::<AppStateWrapper>()
+                .state
+                .lock()
+                .unwrap()
+                .window_geometry;
+            if let (Some(window), Some(geometry)) = (app.get_webview_window("main"), geometry) {
+                let _ = window.set_size(PhysicalSize::new(
+                    geometry.width.max(50),
+                    geometry.height.max(200),
+                ));
+                let _ = window.set_position(PhysicalPosition::new(geometry.x, geometry.y));
             }
             Ok(())
         })
@@ -101,6 +115,7 @@ pub fn run() {
             commands::exit_app,
             commands::minimize_window,
             commands::start_dragging,
+            commands::save_window_geometry,
             commands::get_window_dock_info,
             commands::set_window_dock_state,
         ])
