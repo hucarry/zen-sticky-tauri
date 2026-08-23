@@ -164,10 +164,10 @@ graph TB
 
 - 🏛️ [系统架构与技术选型 (`docs/architecture.md`)](./docs/architecture.md)：全面解析前后端通信、模块分层与状态流转。
 - 🔌 [Tauri IPC 指令接口规范 (`docs/api-reference.md`)](./docs/api-reference.md)：详细列举 53 个 Tauri Command 参数、返回值与调用范例。
-- 💾 [数据存储与版本迁移机制 (`docs/data-storage-and-migration.md`)](file:///e:/Desktop/zen-sticky-tauri/docs/data-storage-and-migration.md)：Schema 结构、原子写入、数据备份与容灾恢复。
-- 🔐 [私密便签与密码学安全设计 (`docs/security.md`)](file:///e:/Desktop/zen-sticky-tauri/docs/security.md)：Argon2id 密钥派生、XChaCha20-Poly1305 认证加密及内存安全设计。
-- 🎨 [UI 设计系统与交互规范 (`docs/ui-and-design-system.md`)](file:///e:/Desktop/zen-sticky-tauri/docs/ui-and-design-system.md)：7套调色板定义、窗口几何管理、书签组件与微交互。
-- 🛠️ [开发、构建与测试指南 (`docs/development-guide.md`)](file:///e:/Desktop/zen-sticky-tauri/docs/development-guide.md)：开发规范、单元测试执行、发布打包与常见问题排查。
+- 💾 [数据存储与版本迁移机制 (`docs/data-storage-and-migration.md`)](./docs/data-storage-and-migration.md)：Schema 结构、原子写入、数据备份与容灾恢复。
+- 🔐 [私密便签与密码学安全设计 (`docs/security.md`)](./docs/security.md)：Argon2id 密钥派生、XChaCha20-Poly1305 认证加密及内存安全设计。
+- 🎨 [UI 设计系统与交互规范 (`docs/ui-and-design-system.md`)](./docs/ui-and-design-system.md)：7套调色板定义、窗口几何管理、书签组件与微交互。
+- 🛠️ [开发、构建与测试指南 (`docs/development-guide.md`)](./docs/development-guide.md)：开发规范、单元测试执行、发布打包与常见问题排查。
 
 ---
 
