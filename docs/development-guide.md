@@ -1,6 +1,6 @@
 # 开发、构建与测试指南 (Development & Build Guide)
 
-本文档为 **Zen Sticky** 的贡献者与二次开发者提供完整的环境准备、本地运行、单元测试、打包发布及常见问题排查指引。
+本文档为 **Zen Sticky** 的贡献者与二次开发者提供完整的开发环境准备、本地运行、前端与 Rust 双端测试、代码规范检查、打包发布及常见问题排查指引。
 
 ---
 
@@ -48,39 +48,64 @@ npm install
 ```bash
 npm run tauri dev
 ```
-此命令会同时启动 Vite 前端热重载服务器（HMR）以及 Tauri 原生窗口。当修改 `src/` 下的前端代码或 `src-tauri/` 下的 Rust 代码时，将自动触发实时热重载或重新编译。
+此命令会同时启动 Vite 前端热重载服务器（HMR，端口 `8080`）以及 Tauri 原生窗口。当修改 `src/` 下的前端代码或 `src-tauri/` 下的 Rust 代码时，将自动触发实时热重载或重新编译。
 
 ### 2.3 仅启动纯前端 Web 调试
 ```bash
 npm run dev
 ```
-- 访问：`http://localhost:5173/`
-- 前端 `api/tauri.ts` 内置了 IPC Mock 适配层，可在纯浏览器环境中进行样式调优与组件布局测试。
+- 本地访问：`http://localhost:8080/`
+- 前端 `api/tauri.ts` 内置了 IPC Mock 适配层（`mock.ts`），可在纯标准浏览器环境中进行样式调优、格式工具条调试与组件布局测试。
 
 ---
 
 ## 3. 测试与质量检查
 
-### 3.1 前端类型校验与构建测试
+Zen Sticky 维持着严格的代码质量与测试标准，包含 **Vitest 前端单元测试** 与 **Cargo Rust 后端单元测试**。
+
+### 3.1 前端单元测试 (Vitest)
 ```bash
-npm run build
+# 执行全量前端单测
+npm run test
+
+# 启动单测监听模式
+npm run test:watch
 ```
-此命令会调用 `vue-tsc` 执行全面的 TypeScript 严格类型检查，并使用 Vite 生成生产预览包。
+- **测试覆盖范围**：
+  - ✅ `markup.test.ts`：富文本行内标记解析（粗体、斜体、下划线、波浪线、高亮、删除线、实体转义与特殊符号嵌套）；
+  - ✅ `blockformat.test.ts`：光标选区富文本快捷包裹与切换算法；
+  - ✅ `localdate.test.ts`：本地时区日期计算、格式转换与补零逻辑；
+  - ✅ `debounce.test.ts`：防抖计时器与立即触发取消逻辑；
+  - ✅ `mock.test.ts`：浏览器环境 IPC 响应契约模拟。
 
-### 3.2 Rust 后端单元测试
-项目在 `models.rs`、`crypto.rs`、`datetime.rs`、`markup.rs`、`migrate.rs`、`actions.rs` 中编写了完善的单元测试套件：
-
+### 3.2 Rust 后端单元测试 (Cargo Test)
 ```bash
 cd src-tauri
 cargo test
 ```
+- **139+ 项严格单测覆盖**：
+  - ✅ **密码学安全性 (`crypto.rs`)**：Argon2id 密钥派生、XChaCha20-Poly1305 加解密一致性、防篡改拦截、错误 PIN 拦截、会话密钥 `SessionKey` 缓存再加密校验；
+  - ✅ **防爆破限速门 (`commands.rs`)**：`UnlockGate` 冷却时间递增与解封断言；
+  - ✅ **两代轮转备份与容灾恢复 (`storage.rs`)**：有效主文件轮转两代、损坏文件拒绝污染备份、两代降级恢复与告警级别生成；
+  - ✅ **Schema 迁移向下兼容 (`migrate.rs`)**：v1/v2 历史数据升级到 v3、相对日期推算、HTML 标签转 Markdown、UUID 规范化；
+  - ✅ **数据脱敏与 IPC 隔离 (`models.rs`)**：`for_ipc()` 密文信封剥离、`sanitized_for_disk()` 会话 PIN 与明文物理清零；
+  - ✅ **时间轴分类算法 (`datetime.rs`)**：跨月网格对齐、预设推算、时间分桶与多维度周期过滤。
 
-测试覆盖范围：
-- ✅ **密码学安全性**：Argon2id 密钥派生、XChaCha20Poly1305 加解密一致性、密文篡改拦截、错误 PIN 拦截。
-- ✅ **日期与时间解析**：多格式 ISO 时间、历史相对时间转换（"today 18:00"、"weekend" 等）、跨月末计算。
-- ✅ **Schema 迁移兼容**：v1/v2 历史数据升级到 v3 格式的无损验证。
-- ✅ **内存清理 (Zeroize)**：私密数据锁定与落盘脱敏断言。
-- ✅ **纯函数业务逻辑**：待办添加、子任务级联完成、分类重排与边界收敛。
+### 3.3 代码规范与格式化 (ESLint / Prettier / Rustfmt)
+```bash
+# 前端代码检查与自动修复
+npm run lint
+npm run lint:fix
+
+# 前端代码格式化检查与自动排版
+npm run format:check
+npm run format
+
+# Rust 代码格式化与规范检查
+cd src-tauri
+cargo fmt --check
+cargo clippy
+```
 
 ---
 
@@ -92,7 +117,7 @@ npm run tauri build
 ```
 
 ### 4.2 编译优化策略 (`Cargo.toml`)
-为了实现极致的超轻量可执行文件体积与最高性能，发布配置启用了全量编译优化：
+为了实现极致的超轻量可执行文件体积与最高运行性能，发布配置启用了全量优化：
 
 ```toml
 [profile.release]
@@ -105,19 +130,31 @@ strip = true         # 剔除所有调试符号与符号表
 
 ### 4.3 构建产物路径
 - **可执行文件**：`src-tauri/target/release/zen-sticky.exe` (Windows)
-- **安装包 (Bundle)**：若在 `tauri.conf.json` 中开启 bundle，产物将生成在 `src-tauri/target/release/bundle/`。
+- **安装包 (Bundle)**：若开启 bundle，安装包将生成在 `src-tauri/target/release/bundle/` 目录下。
 
 ---
 
-## 5. 常见问题与排查 (Troubleshooting)
+## 5. 调试与开发者工具箱 (Developer Toolbox)
 
-### Q1: 执行 `npm run tauri dev` 提示 `link.exe not found` 或 C++ 编译器错误？
-- **原因**：Windows 系统未安装 MSVC C++ 构建工具。
-- **解决**：安装 Visual Studio Build Tools 并勾选“使用 C++ 的桌面开发”，重启命令行终端。
+在应用运行期间，Zen Sticky 在系统托盘中内置了开箱即用的开发者调试菜单：
 
-### Q2: VS Code 中 Git 源代码管理显示上万个修改（10K）？
-- **原因**：之前编译生成的 `node_modules/` 或 `src-tauri/target/` 被 VS Code 缓存扫描。
-- **解决**：确保根目录下存在标准的 `.gitignore`，然后在 VS Code 中按 `Ctrl + Shift + P` 执行 `Git: Refresh` 刷新缓存。
+1. 右键点击系统右下角托盘图标，勾选 **“🛠️ 启用调试菜单”**；
+2. 菜单中将实时解锁以下调试指令：
+   - 🔍 **打开 DevTools 调试控制台**：呼出 Chromium 开发者工具，检查 DOM 树、控制台日志与网络事件；
+   - 🔄 **强制重载前端页面 (Reload)**：不重启 Rust 后端的情况下快速刷新 Web 视图；
+   - 📁 **打开数据存储目录 (Explorer)**：一键在资源管理器中定位 `%APPDATA%\ZenSticky\` 查看 `zen_data.json` 与 `.bak` 文件；
+   - 🌱 **重置为初始数据**：一键恢复至初始种子便签（支持 Ctrl+Z 撤销）；
+   - 🪟 **复位窗口位置与尺寸**：将便签窗口强制复位为标准 328x440 像素并居中于主显示器屏幕。
 
-### Q3: 为什么修改私密便签后，直接打开 `zen_data.json` 看不到明文？
-- **说明**：这是预期内的安全设计。所有私密便签均采用 `SecretBox` 认证加密，落盘时明文字段会被强制剥离为 `None`，杜绝明文写入磁盘。
+---
+
+## 6. 常见问题与排查 (Troubleshooting)
+
+### Q1: 为什么启动端口是 8080？
+- **说明**：在 `vite.config.ts` 中配置了 `server: { port: 8080, strictPort: true }`，确保 Tauri 在启动时能稳定连接到固定端口的前端服务。
+
+### Q2: 修改私密便签后，打开 `zen_data.json` 为什么看不到明文？
+- **说明**：这是核心安全设计。所有私密便签均采用 `SecretBox` AEAD 认证加密，落盘时明文字段会被强制剥离，明文绝不以非加密形式写入硬盘。
+
+### Q3: 为什么关闭窗口后程序没有退出？
+- **说明**：Zen Sticky 作为桌面常驻便签，点击右上角 ✕ 按钮或 Alt+F4 时默认执行 `window.hide()` 隐藏至系统托盘。如需彻底退出，请在托盘右键选择退出或通过快捷键操作。

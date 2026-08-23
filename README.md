@@ -79,7 +79,7 @@ graph TB
     end
 
     subgraph IPC [Tauri v2 IPC 协议桥梁]
-        IPCBridge[tauri::generate_handler! 40+ Commands]
+        IPCBridge[tauri::generate_handler! 53 个 Commands]
     end
 
     subgraph Backend [后端核心层 - Rust 2021]
@@ -138,10 +138,10 @@ graph TB
 
 ## 📚 详细开发文档 (`docs/`)
 
-为便于深度二次开发与架构维护，我们在 [`docs/`](file:///e:/Desktop/zen-sticky-tauri/docs) 目录下提供了完整的技术文档：
+为便于深度二次开发与架构维护，我们在 [`docs/`](./docs) 目录下提供了完整的技术文档：
 
-- 🏛️ [系统架构与技术选型 (`docs/architecture.md`)](file:///e:/Desktop/zen-sticky-tauri/docs/architecture.md)：全面解析前后端通信、模块分层与状态流转。
-- 🔌 [Tauri IPC 指令接口规范 (`docs/api-reference.md`)](file:///e:/Desktop/zen-sticky-tauri/docs/api-reference.md)：详细列举 40+ 个 Tauri Command 参数、返回值与调用范例。
+- 🏛️ [系统架构与技术选型 (`docs/architecture.md`)](./docs/architecture.md)：全面解析前后端通信、模块分层与状态流转。
+- 🔌 [Tauri IPC 指令接口规范 (`docs/api-reference.md`)](./docs/api-reference.md)：详细列举 53 个 Tauri Command 参数、返回值与调用范例。
 - 💾 [数据存储与版本迁移机制 (`docs/data-storage-and-migration.md`)](file:///e:/Desktop/zen-sticky-tauri/docs/data-storage-and-migration.md)：Schema 结构、原子写入、数据备份与容灾恢复。
 - 🔐 [私密便签与密码学安全设计 (`docs/security.md`)](file:///e:/Desktop/zen-sticky-tauri/docs/security.md)：Argon2id 密钥派生、XChaCha20-Poly1305 认证加密及内存安全设计。
 - 🎨 [UI 设计系统与交互规范 (`docs/ui-and-design-system.md`)](file:///e:/Desktop/zen-sticky-tauri/docs/ui-and-design-system.md)：7套调色板定义、窗口几何管理、书签组件与微交互。
