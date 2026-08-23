@@ -1619,6 +1619,8 @@ onUnmounted(() => {
 
 #main-container.dock-left {
   padding-left: 0;
+  /* DOM 顺序是标签栏在前、便签主体在后；左侧停靠时将主体放到屏幕侧。 */
+  flex-direction: row-reverse;
 }
 
 #main-container.dock-right {
