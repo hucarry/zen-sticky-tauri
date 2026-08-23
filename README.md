@@ -14,7 +14,15 @@
 
 <br/>
 
-<img src="./docs/assets/zen-sticky-showcase.png" alt="Zen Sticky 主界面预览" width="88%" style="border-radius: 12px; box-shadow: 0 12px 36px rgba(0,0,0,0.25);" />
+<div align="center">
+
+| 📋 待办清单视图 (`Todo`) | ◷ 日程时间轴看板 (`Timeline`) |
+| :---: | :---: |
+| <img src="./docs/assets/待办事项.png" alt="待办清单" width="100%" style="border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.12);" /> | <img src="./docs/assets/时间轴.png" alt="日程时间轴" width="100%" style="border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.12);" /> |
+| **✎ 极简记事备忘 (`Memo`)** | **🔒 密码学私密便签 (`Secret`)** |
+| <img src="./docs/assets/记事本.png" alt="记事备忘" width="100%" style="border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.12);" /> | <img src="./docs/assets/私密.png" alt="私密加密便签" width="100%" style="border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.12);" /> |
+
+</div>
 
 </div>
 
@@ -23,10 +31,6 @@
 ## 📖 项目简介
 
 **Zen Sticky** 旨在提供一种非侵入式、极简且高效的桌面常驻效率工具。结合了 Rust 的原生级性能与内存安全性，以及 Vue 3 现代响应式界面的流畅交互体验。支持无边框亚克力/拟物便签贴纸风格、左侧凸出实体书签切换、多层级待办事项、跨分类时间轴看板，以及基于现代密码学（Argon2id + XChaCha20-Poly1305）的私密备忘录。
-
-<div align="center">
-  <img src="./docs/assets/zen-sticky-multiview.png" alt="Zen Sticky 多视图与主题预览" width="88%" style="border-radius: 12px; box-shadow: 0 12px 36px rgba(0,0,0,0.25);" />
-</div>
 
 ---
 
