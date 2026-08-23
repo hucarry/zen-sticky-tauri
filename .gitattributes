@@ -1,0 +1,5 @@
+# GitHub Linguist 语言统计规则
+# 排除原型设计目录中的旧版 JS/HTML 原型代码，避免干扰核心 Rust + Vue 3 统计
+原型设计/** linguist-vendored
+docs/** linguist-documentation
+eslint.config.js linguist-vendored
