@@ -13,11 +13,21 @@ Zen Sticky 的设计定位为“**沉浸、无干扰、触手可及的桌面实�
 
 <div align="center" style="margin: 20px 0;">
 
+<img src="./assets/zen-sticky-carousel.gif" alt="Zen Sticky 界面轮播演示" width="380" style="border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.15);" />
+
+<br/><br/>
+
+<details>
+<summary><b>🔍 查看各视图静态截图</b></summary>
+<br/>
+
 | 待办清单 (`Todo`) | 日程时间轴 (`Timeline`) |
 | :---: | :---: |
-| <img src="./assets/待办事项.png" alt="待办事项视图" width="100%" style="border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.1);" /> | <img src="./assets/时间轴.png" alt="日程时间轴视图" width="100%" style="border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.1);" /> |
+| <img src="./assets/待办事项.png" alt="待办事项视图" width="300" style="border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.1);" /> | <img src="./assets/时间轴.png" alt="日程时间轴视图" width="300" style="border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.1);" /> |
 | **记事备忘 (`Memo`)** | **私密便签 (`Secret`)** |
-| <img src="./assets/记事本.png" alt="记事备忘视图" width="100%" style="border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.1);" /> | <img src="./assets/私密.png" alt="私密加密视图" width="100%" style="border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.1);" /> |
+| <img src="./assets/记事本.png" alt="记事备忘视图" width="300" style="border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.1);" /> | <img src="./assets/私密.png" alt="私密加密视图" width="300" style="border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.1);" /> |
+
+</details>
 
 </div>
 
