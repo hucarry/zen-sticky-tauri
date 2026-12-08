@@ -242,8 +242,10 @@ pub fn move_category(state: &mut AppState, idx: usize, delta: i32) -> Option<usi
     state.categories.insert(target, cat);
     if state.active_index == idx {
         state.active_index = target;
-    } else if state.active_index == target {
-        state.active_index = idx;
+    } else if idx < target && state.active_index > idx && state.active_index <= target {
+        state.active_index -= 1;
+    } else if idx > target && state.active_index >= target && state.active_index < idx {
+        state.active_index += 1;
     }
     Some(target)
 }

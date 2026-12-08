@@ -19,6 +19,7 @@
       @select-category="handleSelectCategory"
       @tab-contextmenu="handleTabContextMenu"
       @open-new-menu="isNewCategoryMenuOpen = !isNewCategoryMenuOpen"
+      @move-category="handleMoveCategory"
     />
 
     <!-- 右侧：便签主体卡片 -->
@@ -63,6 +64,7 @@
           @toggle-subtasks-collapsed="handleToggleSubtasksCollapsed"
           @toggle-completed-collapsed="handleToggleCompletedCollapsed"
           @clear-completed="handleClearCompleted"
+          @reorder-todo="handleReorderTodo"
         />
 
         <!-- 日程时间轴 -->
@@ -435,18 +437,13 @@ import TimelineView from './components/TimelineView.vue';
 import MemoView from './components/MemoView.vue';
 import SecretView from './components/SecretView.vue';
 import TimePickerModal from './components/TimePickerModal.vue';
-import ToastContainer, { type ToastItem } from './components/ToastContainer.vue';
-import { api, onSaveFailure } from './api/tauri';
-import type {
-  AppState,
-  Category,
-  PaletteDef,
-  Preset,
-  DockSide,
-  DockState,
-  TimelineGroup,
-} from './types';
-import { todayLocalDateStr } from './lib/localdate';
+import ToastContainer from './components/ToastContainer.vue';
+import { api } from './api/tauri';
+import { useToast } from './composables/useToast';
+import { useDocking } from './composables/useDocking';
+import { useFormatting } from './composables/useFormatting';
+import { useBackup } from './composables/useBackup';
+import type { AppState, Category, PaletteDef, Preset, TimelineGroup } from './types';
 
 // State
 const state = ref<AppState>({
@@ -459,21 +456,12 @@ const palettes = ref<PaletteDef[]>([]);
 const timelinePresets = ref<Preset[]>([]);
 const timelineGroups = ref<TimelineGroup[]>([]);
 
-// Edge Auto-Hide / Docking State
-const isAutoHideEnabled = ref(localStorage.getItem('zen_auto_hide_enabled') !== 'false');
-const dockSide = ref<DockSide>('none');
-const dockState = ref<DockState>('expanded');
-let collapseTimer: ReturnType<typeof setTimeout> | null = null;
-
 // Modals / Menus
 const isNewCategoryMenuOpen = ref(false);
 const isMoreMenuOpen = ref(false);
 const isTimePickerOpen = ref(false);
 const isDeleteConfirmOpen = ref(false);
 const isResetConfirmOpen = ref(false);
-const isExportConfirmOpen = ref(false);
-/** 导出时是否一起带走私密便签的密文。每次都从"不带"开始，不记住上次的选择。 */
-const includeSecretsInExport = ref(false);
 const isEditTabDrawerOpen = ref(false);
 const editingCategoryIndex = ref<number>(0);
 const editTabName = ref('');
@@ -486,9 +474,32 @@ const unlockedSecretText = ref('');
 type FlushableView = { flushPending: () => void };
 const memoViewRef = ref<FlushableView | null>(null);
 const secretViewRef = ref<FlushableView | null>(null);
-const fileInputRef = ref<HTMLInputElement | null>(null);
-const toasts = ref<ToastItem[]>([]);
-const hasActiveSelection = ref(false);
+
+const { toasts, showToast, cleanupToasts } = useToast();
+const {
+  hasActiveSelection,
+  handleFocusIn,
+  scheduleSelectionChange,
+  applyFormat,
+  cleanupFormatting,
+} = useFormatting();
+const {
+  isAutoHideEnabled,
+  dockSide,
+  dockState,
+  handleFooterDrag,
+  handleContainerMouseEnter,
+  handleContainerMouseLeave,
+  handleToggleAutoHide,
+  handleWindowMouseUp,
+  scheduleMoveDockCheck,
+  startInitialDockCheck,
+  cleanupDocking,
+} = useDocking({
+  isMenuOrModalOpen: () =>
+    isNewCategoryMenuOpen.value || isMoreMenuOpen.value || isTimePickerOpen.value,
+  showToast,
+});
 
 const currentCategory = computed(() => {
   if (!state.value.categories || state.value.categories.length === 0) return null;
@@ -613,7 +624,8 @@ watch(
   { immediate: true }
 );
 
-watch([state, currentCategory], refreshTimelineGroups, { deep: true, immediate: true });
+// state 每次均由后端快照整体替换，不需要 deep 遍历整棵状态树。
+watch(state, refreshTimelineGroups, { immediate: true });
 
 const footerStats = computed(() => {
   const cat = currentCategory.value;
@@ -814,7 +826,11 @@ async function handleToggleTodo(id: string) {
 }
 
 async function handleDeleteTodo(id: string) {
-  await applyState(() => api.deleteTodo(id), '删除待办失败');
+  const ok = await applyState(() => api.deleteTodo(id), '删除待办失败');
+  if (!ok) return;
+  showToast('已删除待办', async () => {
+    await applyState(() => api.undo(), '撤销失败');
+  });
 }
 
 async function handleUpdateTodoText(id: string, text: string) {
@@ -823,6 +839,14 @@ async function handleUpdateTodoText(id: string, text: string) {
 
 async function handleToggleTodoPin(id: string) {
   await applyState(() => api.toggleTodoPin(id), '置顶待办失败');
+}
+
+async function handleReorderTodo(fromId: string, toId: string) {
+  await applyState(() => api.reorderTodo(fromId, toId), '待办排序失败');
+}
+
+async function handleMoveCategory(index: number, delta: number) {
+  await applyState(() => api.moveCategory(index, delta), '标签排序失败');
 }
 
 async function handleAddSubtask(id: string) {
@@ -1059,305 +1083,48 @@ async function handleUndo() {
   }
 }
 
-/**
- * 上一次导出的 Blob URL。
- *
- * 不在 click() 之后立刻 revoke —— 下载是异步开始的，同步释放有取消下载的竞态。
- * 也不用 setTimeout 拖延（那又留下一个无人清理的句柄）。改为在下一次导出与
- * 组件卸载时回收：任一时刻最多存在一个，不再随导出次数无界增长。
- */
-let lastExportUrl: string | null = null;
-
-function releaseExportUrl() {
-  if (lastExportUrl) {
-    URL.revokeObjectURL(lastExportUrl);
-    lastExportUrl = null;
-  }
-}
-
-/**
- * 导出备份。
- *
- * 私密便签的密文信封默认不带走。它只靠 PIN 保护，而 unlock_secret 的冷却门只在本机
- * 生效 —— 备份文件一旦进了下载目录、网盘或聊天记录，猜 PIN 就不再受任何限制。
- * 所以只有在确实有已设 PIN 的私密便签时才多问一句，否则直接导出，不打扰用户。
- */
-async function handleExportBackup() {
-  closeMenus();
-  if (!hasSealedSecret.value) {
-    await runExport(false);
-    return;
-  }
-  includeSecretsInExport.value = false;
-  isExportConfirmOpen.value = true;
-}
-
-async function confirmExportBackup() {
-  const includeSecrets = includeSecretsInExport.value;
-  isExportConfirmOpen.value = false;
-  await runExport(includeSecrets);
-}
-
-async function runExport(includeSecrets: boolean) {
-  releaseExportUrl();
-
-  const anchor = document.createElement('a');
-  try {
-    const json = await api.exportBackup(includeSecrets);
-    const blob = new Blob([json], { type: 'application/json' });
-    lastExportUrl = URL.createObjectURL(blob);
-    anchor.href = lastExportUrl;
-    // 文件名要用本地日期。toISOString() 是 UTC，UTC+8 凌晨导出会标成前一天。
-    anchor.download = `zen_sticky_backup_${todayLocalDateStr()}.json`;
-    anchor.style.display = 'none';
-    document.body.appendChild(anchor);
-    anchor.click();
-    showToast(
-      includeSecrets
-        ? '备份已导出，其中含私密内容，请妥善保存。'
-        : '备份已成功导出！（不含私密便签内容）'
-    );
-  } catch (err: unknown) {
-    showToast(`导出失败: ${err}`);
-  } finally {
-    anchor.remove();
-  }
-}
-
-function triggerImport() {
-  closeMenus();
-  fileInputRef.value?.click();
-}
-
-function handleImportFile(e: Event) {
-  const target = e.target as HTMLInputElement;
-  const file = target.files?.[0];
-  if (!file) return;
-
-  const reader = new FileReader();
-  reader.onload = async evt => {
-    try {
-      state.value = await api.importBackup(String(evt.target?.result));
-      showToast('备份数据已成功恢复！');
-    } catch (err: unknown) {
-      showToast(`导入失败: ${err}`);
-    }
-  };
-  reader.readAsText(file);
-}
-
 function closeMenus() {
   isNewCategoryMenuOpen.value = false;
   isMoreMenuOpen.value = false;
   isEditTabDrawerOpen.value = false;
 }
 
-let toastSeq = 0;
-const toastTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const {
+  isExportConfirmOpen,
+  includeSecretsInExport,
+  fileInputRef,
+  handleExportBackup,
+  confirmExportBackup,
+  triggerImport,
+  handleImportFile,
+  releaseExportUrl,
+} = useBackup({
+  state,
+  hasSealedSecret,
+  closeMenus,
+  showToast,
+});
 
-function dismissToast(id: string) {
-  const timer = toastTimers.get(id);
-  if (timer) {
-    clearTimeout(timer);
-    toastTimers.delete(id);
-  }
-  toasts.value = toasts.value.filter(t => t.id !== id);
-}
-
-function showToast(message: string, onUndo?: () => void) {
-  // 单调递增的 id 取代 Math.random()：不必再依赖「大概不会撞」。
-  const id = `toast-${++toastSeq}`;
-
-  // 撤销必须只生效一次。此前点了撤销 toast 不消失，可以反复点、反复调 api.undo()，
-  // 一路回滚到更早的状态。
-  const once = onUndo
-    ? () => {
-        dismissToast(id);
-        onUndo();
-      }
-    : undefined;
-
-  toasts.value.push({ id, message, onUndo: once });
-  toastTimers.set(
-    id,
-    setTimeout(() => dismissToast(id), 4000)
-  );
-}
-
-type FormatType = 'bold' | 'italic' | 'underline' | 'wavy' | 'strike' | 'code';
-
-const FORMAT_WRAPPERS: Record<FormatType, [string, string]> = {
-  bold: ['**', '**'],
-  italic: ['*', '*'],
-  underline: ['++', '++'],
-  wavy: ['~', '~'],
-  strike: ['~~', '~~'],
-  code: ['`', '`'],
-};
-
-let lastActiveInputEl: HTMLInputElement | HTMLTextAreaElement | null = null;
-
-function handleFocusIn(e: FocusEvent) {
-  const target = e.target as HTMLElement | null;
-  if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
-    lastActiveInputEl = target as HTMLInputElement | HTMLTextAreaElement;
-  }
-}
-
-function handleSelectionChange() {
-  // 1. 检查 DOM / contenteditable 选区
-  const sel = window.getSelection();
-  if (sel && !sel.isCollapsed) {
-    const text = sel.toString();
-    if (text && text.trim().length > 0) {
-      hasActiveSelection.value = true;
-      return;
-    }
-  }
-
-  // 2. 检查当前聚焦的 input / textarea 选区
-  const active = document.activeElement as HTMLElement | null;
-  if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) {
-    const input = active as HTMLInputElement | HTMLTextAreaElement;
-    if (
-      typeof input.selectionStart === 'number' &&
-      typeof input.selectionEnd === 'number' &&
-      input.selectionStart !== input.selectionEnd
-    ) {
-      hasActiveSelection.value = true;
-      return;
-    }
-  }
-
-  // 3. 检查最近一次聚焦的 input / textarea 选区
-  if (lastActiveInputEl && document.body.contains(lastActiveInputEl)) {
-    if (
-      typeof lastActiveInputEl.selectionStart === 'number' &&
-      typeof lastActiveInputEl.selectionEnd === 'number' &&
-      lastActiveInputEl.selectionStart !== lastActiveInputEl.selectionEnd
-    ) {
-      hasActiveSelection.value = true;
-      return;
-    }
-  }
-
-  hasActiveSelection.value = false;
-}
-
-function applyFormat(type: FormatType) {
-  // 1. 优先检查当前是否有选中的页面文字（如直接在待办列表中框选文字）
-  const sel = window.getSelection();
-  if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
-    const range = sel.getRangeAt(0);
-    const ancestor = range.commonAncestorContainer;
-    const editableContainer = (
-      ancestor instanceof HTMLElement ? ancestor : ancestor.parentElement
-    )?.closest('[contenteditable="true"]') as HTMLElement | null;
-
-    if (editableContainer) {
-      if (type === 'wavy') {
-        const parentWavy = (sel.anchorNode?.parentElement?.closest('.wavy-underline') ||
-          sel.focusNode?.parentElement?.closest('.wavy-underline')) as HTMLElement | null;
-
-        if (parentWavy) {
-          const text = parentWavy.textContent || '';
-          parentWavy.replaceWith(document.createTextNode(text));
-        } else {
-          const u = document.createElement('u');
-          u.className = 'wavy-underline';
-          u.appendChild(range.extractContents());
-          range.insertNode(u);
-        }
-      } else if (type === 'bold') {
-        document.execCommand('bold');
-      } else if (type === 'italic') {
-        document.execCommand('italic');
-      } else if (type === 'underline') {
-        document.execCommand('underline');
-      } else if (type === 'strike') {
-        document.execCommand('strikeThrough');
-      } else if (type === 'code') {
-        const code = document.createElement('code');
-        code.className = 'inline-code';
-        code.appendChild(range.extractContents());
-        range.insertNode(code);
-      }
-
-      // 触发 blur 使 TodoView 将更新后的 HTML 转换为 Markdown 并同步给后端
-      editableContainer.dispatchEvent(new FocusEvent('blur', { bubbles: false }));
-      return;
-    }
-  }
-
-  // 2. 如果是在 input / textarea 中
-  const [prefix, suffix] = FORMAT_WRAPPERS[type];
-  let el = lastActiveInputEl;
-
-  if (!el || !document.body.contains(el)) {
-    const active = document.activeElement as HTMLElement | null;
-    if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) {
-      el = active as HTMLInputElement | HTMLTextAreaElement;
-    } else {
-      el = (document.querySelector('.todo-input-field') ||
-        document.querySelector('.new-todo-input') ||
-        document.querySelector('.memo-textarea') ||
-        document.querySelector('.secret-textarea')) as
-        HTMLInputElement | HTMLTextAreaElement | null;
-    }
-  }
-
-  if (!el) return;
-
-  el.focus();
-  const start = el.selectionStart ?? 0;
-  const end = el.selectionEnd ?? 0;
-  const val = el.value;
-
-  if (start !== end) {
-    const selected = val.substring(start, end);
-    let newVal: string;
-    let newStart: number;
-    let newEnd: number;
-
-    if (
-      selected.startsWith(prefix) &&
-      selected.endsWith(suffix) &&
-      selected.length >= prefix.length + suffix.length
-    ) {
-      const unwrapped = selected.slice(prefix.length, -suffix.length);
-      newVal = val.substring(0, start) + unwrapped + val.substring(end);
-      newStart = start;
-      newEnd = start + unwrapped.length;
-    } else {
-      const wrapped = `${prefix}${selected}${suffix}`;
-      newVal = val.substring(0, start) + wrapped + val.substring(end);
-      newStart = start;
-      newEnd = start + wrapped.length;
-    }
-
-    el.value = newVal;
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.setSelectionRange(newStart, newEnd);
-  } else {
-    const placeholder = '内容';
-    const insertion = `${prefix}${placeholder}${suffix}`;
-    const newVal = val.substring(0, start) + insertion + val.substring(end);
-    el.value = newVal;
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.setSelectionRange(start + prefix.length, start + prefix.length + placeholder.length);
-  }
+function isEditableElement(el: Element | null): boolean {
+  if (!el || !(el instanceof HTMLElement)) return false;
+  return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable;
 }
 
 function handleKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') {
     closeMenus();
     isDeleteConfirmOpen.value = false;
+    isExportConfirmOpen.value = false;
+    isResetConfirmOpen.value = false;
     isTimePickerOpen.value = false;
     isEditTabDrawerOpen.value = false;
   }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-    e.preventDefault();
-    handleUndo();
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+    // 焦点在输入框 / 编辑器内时放行浏览器原生文本撤销，避免整段回退或意外锁定私密便签。
+    if (!isEditableElement(document.activeElement)) {
+      e.preventDefault();
+      handleUndo();
+    }
   }
   if (e.ctrlKey || e.metaKey) {
     if (e.key.toLowerCase() === 'b') {
@@ -1380,133 +1147,19 @@ function handleKeydown(e: KeyboardEvent) {
   }
 }
 
-function handleFooterDrag(e: MouseEvent) {
-  if (e.buttons === 1) {
-    if (dockSide.value !== 'none') {
-      dockSide.value = 'none';
-      dockState.value = 'expanded';
-    }
-    api.startDragging();
-  }
-}
-
-async function checkDockPosition() {
-  if (!isAutoHideEnabled.value) return;
-  try {
-    const info = await api.getWindowDockInfo();
-    if (info && info.is_near_edge) {
-      dockSide.value = info.side;
-      if (dockSide.value !== 'none') {
-        scheduleCollapse(1000);
-      }
-    } else {
-      dockSide.value = 'none';
-      dockState.value = 'expanded';
-    }
-  } catch (err) {
-    console.error('Dock check failed:', err);
-  }
-}
-
-async function handleContainerMouseEnter() {
-  if (collapseTimer) {
-    clearTimeout(collapseTimer);
-    collapseTimer = null;
-  }
-  if (dockSide.value !== 'none' && dockState.value === 'collapsed') {
-    dockState.value = 'expanded';
-    // 贴边展开/收起每次移入移出都会触发，失败只记日志：这里弹 toast 会把提示区刷爆。
-    try {
-      await api.setWindowDockState(dockSide.value, 'expanded');
-    } catch (err) {
-      console.error('展开贴边窗口失败', err);
-    }
-  }
-}
-
-function handleContainerMouseLeave() {
-  if (dockSide.value === 'none' || !isAutoHideEnabled.value) return;
-
-  const activeEl = document.activeElement;
-  const isInputFocused =
-    activeEl &&
-    (activeEl.tagName === 'INPUT' ||
-      activeEl.tagName === 'TEXTAREA' ||
-      activeEl.getAttribute('contenteditable') === 'true');
-
-  if (
-    !isNewCategoryMenuOpen.value &&
-    !isMoreMenuOpen.value &&
-    !isTimePickerOpen.value &&
-    !isInputFocused
-  ) {
-    scheduleCollapse(400);
-  }
-}
-
-function scheduleCollapse(delay = 400) {
-  if (collapseTimer) {
-    clearTimeout(collapseTimer);
-  }
-  collapseTimer = setTimeout(async () => {
-    if (dockSide.value !== 'none' && isAutoHideEnabled.value) {
-      dockState.value = 'collapsed';
-      // setTimeout 里抛出的异常连 unhandledrejection 的兜底都拿不到有用上下文，
-      // 就地记日志。
-      try {
-        await api.setWindowDockState(dockSide.value, 'collapsed');
-      } catch (err) {
-        console.error('收起贴边窗口失败', err);
-      }
-    }
-  }, delay);
-}
-
-async function handleToggleAutoHide() {
-  isAutoHideEnabled.value = !isAutoHideEnabled.value;
-  localStorage.setItem('zen_auto_hide_enabled', isAutoHideEnabled.value ? 'true' : 'false');
-  if (!isAutoHideEnabled.value) {
-    dockSide.value = 'none';
-    dockState.value = 'expanded';
-    try {
-      await api.setWindowDockState('right', 'expanded');
-    } catch (err) {
-      console.error('取消贴边失败', err);
-    }
-    showToast('已关闭贴边自动隐藏');
-  } else {
-    showToast('已开启贴边自动隐藏');
-    checkDockPosition();
-  }
-}
-
-let mouseUpTimer: ReturnType<typeof setTimeout> | null = null;
-
 /**
  * 兜底：任何没被 catch 的异步失败都要露出来。
- *
- * applyState 覆盖了所有「调命令换状态」的处理器，但 watch 回调、防抖回调、以后新加
- * 的处理器都可能漏掉。Vue 不 await 事件处理器的返回值，漏掉的异常就只剩这一条事件；
- * 没有这个监听时它等于什么都没发生。
  */
 function handleUnhandledRejection(e: PromiseRejectionEvent) {
   console.error('未处理的异步失败', e.reason);
   showToast('操作失败：' + errText(e.reason));
 }
 
-function handleWindowMouseUp() {
-  // 句柄要存下来：窗口内任意一次点击都会排一个 300ms 的检查，
-  // 卸载时若不清理就会在组件消失后继续跑。
-  if (mouseUpTimer) clearTimeout(mouseUpTimer);
-  mouseUpTimer = setTimeout(checkDockPosition, 300);
-}
-
 let unlistenMoved: (() => void) | null = null;
 let unlistenResized: (() => void) | null = null;
 let unlistenStateRefreshed: UnlistenFn | null = null;
 let unlistenResetRequest: UnlistenFn | null = null;
-let moveDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-let initialDockTimer: ReturnType<typeof setTimeout> | null = null;
+let unlistenSaveError: UnlistenFn | null = null;
 let geometrySaveTimer: ReturnType<typeof setTimeout> | null = null;
 
 function scheduleGeometrySave() {
@@ -1518,31 +1171,21 @@ function scheduleGeometrySave() {
 }
 
 onMounted(async () => {
-  // 必须在 initData 之前注册：首帧的 get_initial_data 也要能带回待报的落盘失败。
-  onSaveFailure(message => {
-    showToast(`保存到磁盘失败，改动尚未落盘：${message}`);
-  });
-
   initData();
   window.addEventListener('keydown', handleKeydown);
   window.addEventListener('unhandledrejection', handleUnhandledRejection);
   window.addEventListener('mouseup', handleWindowMouseUp);
-  window.addEventListener('mouseup', handleSelectionChange);
-  window.addEventListener('keyup', handleSelectionChange);
+  window.addEventListener('mouseup', scheduleSelectionChange);
+  window.addEventListener('keyup', scheduleSelectionChange);
   window.addEventListener('focusin', handleFocusIn);
-  window.addEventListener('select', handleSelectionChange, true);
-  window.addEventListener('input', handleSelectionChange, true);
-  document.addEventListener('selectionchange', handleSelectionChange);
+  document.addEventListener('selectionchange', scheduleSelectionChange);
 
   try {
     const win = getCurrentWebviewWindow();
     if (win) {
       unlistenMoved = await win.onMoved(() => {
         scheduleGeometrySave();
-        if (moveDebounceTimer) clearTimeout(moveDebounceTimer);
-        moveDebounceTimer = setTimeout(() => {
-          checkDockPosition();
-        }, 200);
+        scheduleMoveDockCheck();
       });
       unlistenResized = await win.onResized(() => scheduleGeometrySave());
     }
@@ -1576,31 +1219,37 @@ onMounted(async () => {
     console.warn('tray-request-reset-seed listener failed:', e);
   }
 
+  try {
+    unlistenSaveError = await listen<string>('save-error', event => {
+      if (event.payload) {
+        showToast(`保存到磁盘失败，改动尚未落盘：${event.payload}`);
+      }
+    });
+  } catch (e) {
+    console.warn('save-error listener failed:', e);
+  }
+
   // 初始检测贴边
-  initialDockTimer = setTimeout(checkDockPosition, 600);
+  startInitialDockCheck();
 });
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeydown);
   window.removeEventListener('unhandledrejection', handleUnhandledRejection);
   window.removeEventListener('mouseup', handleWindowMouseUp);
-  window.removeEventListener('mouseup', handleSelectionChange);
-  window.removeEventListener('keyup', handleSelectionChange);
+  window.removeEventListener('mouseup', scheduleSelectionChange);
+  window.removeEventListener('keyup', scheduleSelectionChange);
   window.removeEventListener('focusin', handleFocusIn);
-  window.removeEventListener('select', handleSelectionChange, true);
-  window.removeEventListener('input', handleSelectionChange, true);
-  document.removeEventListener('selectionchange', handleSelectionChange);
+  document.removeEventListener('selectionchange', scheduleSelectionChange);
+  cleanupFormatting();
   if (unlistenMoved) unlistenMoved();
   if (unlistenResized) unlistenResized();
   if (unlistenStateRefreshed) unlistenStateRefreshed();
   if (unlistenResetRequest) unlistenResetRequest();
-  if (collapseTimer) clearTimeout(collapseTimer);
-  if (moveDebounceTimer) clearTimeout(moveDebounceTimer);
+  if (unlistenSaveError) unlistenSaveError();
   if (geometrySaveTimer) clearTimeout(geometrySaveTimer);
-  if (mouseUpTimer) clearTimeout(mouseUpTimer);
-  if (initialDockTimer) clearTimeout(initialDockTimer);
-  for (const timer of toastTimers.values()) clearTimeout(timer);
-  toastTimers.clear();
+  cleanupDocking();
+  cleanupToasts();
   releaseExportUrl();
 });
 </script>

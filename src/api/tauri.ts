@@ -12,41 +12,12 @@ import type {
 } from '../types';
 import { mockInvoke } from './mock';
 
-const DRAIN_CMD = 'take_save_error';
 const IS_BROWSER_MOCK = typeof window !== 'undefined' && !('__TAURI_INTERNALS__' in window);
-
-type SaveFailureReporter = (message: string) => void;
-
-let reportSaveFailure: SaveFailureReporter | null = null;
-
-/**
- * 注册"改动没落盘"的展示回调。
- *
- * 后端所有持久化失败都记在 take 语义的 save_error 里 —— 此前它们全是
- * `let _ = save_app_state(..)`，磁盘满 / 文件被占用 / 权限变更一律无声吞掉，内存状态
- * 照常返回，界面显示保存成功。这里在每条命令返回后取走一次，让用户当场知道界面上的
- * 内容此刻只存在于内存里。
- */
-export function onSaveFailure(reporter: SaveFailureReporter): void {
-  reportSaveFailure = reporter;
-}
-
-async function drainSaveError(): Promise<void> {
-  if (!reportSaveFailure) return;
-  try {
-    const message = await tauriInvoke<string | null>(DRAIN_CMD);
-    if (message) reportSaveFailure(message);
-  } catch {
-    // 取告警本身失败时不能再报一轮告警，否则会自我循环。
-  }
-}
 
 const invoke = async <T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
   if (IS_BROWSER_MOCK) return mockInvoke<T>(cmd, args);
   try {
-    const result = await tauriInvoke<T>(cmd, args);
-    if (cmd !== DRAIN_CMD) void drainSaveError();
-    return result;
+    return await tauriInvoke<T>(cmd, args);
   } catch (err) {
     console.error(`[IPC Error] ${cmd}:`, err);
     throw err;

@@ -4,6 +4,7 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent},
     AppHandle, Emitter, Manager, PhysicalSize, Runtime, WebviewWindow,
 };
+use tauri_plugin_autostart::ManagerExt as AutostartManagerExt;
 
 use crate::commands::{persist_window_geometry, AppStateWrapper};
 use crate::models::Geometry;
@@ -47,6 +48,15 @@ pub fn build_tray_menu<R: Runtime>(app: &AppHandle<R>) -> Result<Menu<R>, tauri:
         true,
         None::<String>,
     )?;
+    let autostart_enabled = app.autolaunch().is_enabled().unwrap_or(false);
+    let toggle_autostart = CheckMenuItem::with_id(
+        app,
+        "tray_toggle_autostart",
+        "🚀 开机自动启动",
+        true,
+        autostart_enabled,
+        None::<String>,
+    )?;
     let sep1 = PredefinedMenuItem::separator(app)?;
 
     let toggle_debug_item = CheckMenuItem::with_id(
@@ -62,6 +72,7 @@ pub fn build_tray_menu<R: Runtime>(app: &AppHandle<R>) -> Result<Menu<R>, tauri:
         Box::new(toggle_visible),
         Box::new(toggle_pin),
         Box::new(lock_secret),
+        Box::new(toggle_autostart),
         Box::new(sep1),
     ];
 
@@ -205,12 +216,12 @@ fn handle_tray_menu_event<R: Runtime>(app: &AppHandle<R>, menu_id: &str) {
         }
         "tray_toggle_pin" => {
             if let Some(state_wrapper) = app.try_state::<AppStateWrapper>() {
-                let mut guard = state_wrapper.state.lock().unwrap();
-                guard.is_pinned = !guard.is_pinned;
-                let is_pinned = guard.is_pinned;
-                state_wrapper.persist(&guard);
-                let wire = guard.for_ipc();
-                drop(guard);
+                let (is_pinned, wire) = {
+                    let mut guard = state_wrapper.state.lock().unwrap();
+                    guard.is_pinned = !guard.is_pinned;
+                    (guard.is_pinned, guard.for_ipc())
+                };
+                state_wrapper.persist_latest();
 
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.set_always_on_top(is_pinned);
@@ -233,6 +244,23 @@ fn handle_tray_menu_event<R: Runtime>(app: &AppHandle<R>, menu_id: &str) {
                 let wire = guard.for_ipc();
                 drop(guard);
                 let _ = app.emit("state-refreshed", wire);
+            }
+        }
+        "tray_toggle_autostart" => {
+            let manager = app.autolaunch();
+            let enabled = manager.is_enabled().unwrap_or(false);
+            let res = if enabled {
+                manager.disable()
+            } else {
+                manager.enable()
+            };
+            if let Err(err) = res {
+                eprintln!("切换开机自启失败: {err}");
+            }
+            if let Some(tray) = app.tray_by_id(TRAY_ID) {
+                if let Ok(menu) = build_tray_menu(app) {
+                    let _ = tray.set_menu(Some(menu));
+                }
             }
         }
         "tray_toggle_debug_mode" => {
@@ -287,14 +315,16 @@ fn handle_tray_menu_event<R: Runtime>(app: &AppHandle<R>, menu_id: &str) {
                     window.outer_size(),
                     app.try_state::<AppStateWrapper>(),
                 ) {
-                    let mut guard = state_wrapper.state.lock().unwrap();
-                    guard.window_geometry = Some(Geometry {
-                        x: position.x,
-                        y: position.y,
-                        width: size.width,
-                        height: size.height,
-                    });
-                    state_wrapper.persist(&guard);
+                    {
+                        let mut guard = state_wrapper.state.lock().unwrap();
+                        guard.window_geometry = Some(Geometry {
+                            x: position.x,
+                            y: position.y,
+                            width: size.width,
+                            height: size.height,
+                        });
+                    }
+                    state_wrapper.persist_latest();
                 }
                 let _ = window.show();
                 let _ = window.set_focus();

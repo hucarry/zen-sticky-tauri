@@ -5,11 +5,21 @@
         <div
           v-if="!cat.is_hidden"
           class="zen-tab"
-          :class="{ 'zen-tab-active': index === activeIndex }"
+          :class="{
+            'zen-tab-active': index === activeIndex,
+            'is-dragging': draggingIdx === index,
+            'is-drag-over': dragOverIdx === index && draggingIdx !== index,
+          }"
           :style="{ backgroundColor: getTabColor(cat, index) }"
-          :title="cat.name"
+          :title="`${cat.name}（可拖拽排序 / 右键设置）`"
+          draggable="true"
           @click="$emit('select-category', index)"
           @contextmenu.prevent="$emit('tab-contextmenu', cat, index)"
+          @dragstart="handleDragStart(index, $event)"
+          @dragover.prevent="handleDragOver(index)"
+          @dragleave="handleDragLeave(index)"
+          @drop.prevent="handleDrop(index)"
+          @dragend="handleDragEnd"
         >
           <!-- Tab Type Icon -->
           <span class="zen-tab-icon">
@@ -35,6 +45,7 @@
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue';
 import { CheckSquare, Clock, FileText, Lock, Plus } from 'lucide-vue-next';
 import type { Category, CategoryType, PaletteDef } from '../types';
 
@@ -44,11 +55,49 @@ const props = defineProps<{
   palettes: PaletteDef[];
 }>();
 
-defineEmits<{
+const emit = defineEmits<{
   (e: 'select-category', index: number): void;
   (e: 'tab-contextmenu', cat: Category, index: number): void;
   (e: 'open-new-menu'): void;
+  (e: 'move-category', index: number, delta: number): void;
 }>();
+
+const draggingIdx = ref<number | null>(null);
+const dragOverIdx = ref<number | null>(null);
+
+function handleDragStart(index: number, event: DragEvent) {
+  draggingIdx.value = index;
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', String(index));
+  }
+}
+
+function handleDragOver(index: number) {
+  if (draggingIdx.value !== null && draggingIdx.value !== index) {
+    dragOverIdx.value = index;
+  }
+}
+
+function handleDragLeave(index: number) {
+  if (dragOverIdx.value === index) {
+    dragOverIdx.value = null;
+  }
+}
+
+function handleDrop(targetIndex: number) {
+  const from = draggingIdx.value;
+  draggingIdx.value = null;
+  dragOverIdx.value = null;
+  if (from !== null && from !== targetIndex) {
+    emit('move-category', from, targetIndex - from);
+  }
+}
+
+function handleDragEnd() {
+  draggingIdx.value = null;
+  dragOverIdx.value = null;
+}
 
 const DEFAULT_TAB_COLORS = [
   '#8b5cf6', // Lavender / Purple
@@ -162,6 +211,16 @@ function getCount(cat: Category): number {
   width: 58px !important;
   opacity: 1 !important;
   box-shadow: -3px 3px 8px rgba(0, 0, 0, 0.16);
+}
+
+.zen-tab.is-dragging {
+  opacity: 0.45 !important;
+}
+
+.zen-tab.is-drag-over {
+  outline: 2px solid #ffffff;
+  outline-offset: -2px;
+  transform: translateY(1px);
 }
 
 .zen-tab-icon {

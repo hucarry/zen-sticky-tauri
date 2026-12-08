@@ -18,10 +18,25 @@
         v-for="item in activeItems"
         :key="item.id"
         class="todo-card-row"
-        :class="{ 'is-pinned': item.is_pinned }"
+        :class="{
+          'is-pinned': item.is_pinned,
+          'is-dragging': draggingId === item.id,
+          'is-drag-over': dragOverId === item.id && draggingId !== item.id,
+        }"
+        draggable="true"
+        @dragstart="handleDragStart(item.id, $event)"
+        @dragover.prevent="handleDragOver(item.id)"
+        @dragleave="handleDragLeave(item.id)"
+        @drop.prevent="handleDrop(item.id)"
+        @dragend="handleDragEnd"
       >
         <!-- 主待办行 -->
         <div class="todo-main-content">
+          <!-- 拖拽手柄 -->
+          <span class="drag-handle" title="拖拽排序">
+            <GripVertical :size="10" />
+          </span>
+
           <!-- 圆形 Checkbox -->
           <div
             class="circle-check-btn"
@@ -219,7 +234,7 @@
 
 <script setup lang="ts">
 import { ref, computed } from 'vue';
-import { Check, Clock, ListTree, Pin, X, ChevronDown } from 'lucide-vue-next';
+import { Check, Clock, ListTree, Pin, X, ChevronDown, GripVertical } from 'lucide-vue-next';
 import type { TodoItem } from '../types';
 import { renderTodoText, domToMarkdown } from '../lib/markup';
 import { formatSmartDue } from '../lib/localdate';
@@ -243,9 +258,51 @@ const emit = defineEmits<{
   (e: 'toggle-subtasks-collapsed', id: string): void;
   (e: 'toggle-completed-collapsed'): void;
   (e: 'clear-completed'): void;
+  (e: 'reorder-todo', fromId: string, toId: string): void;
 }>();
 
 const inputVal = ref('');
+const draggingId = ref<string | null>(null);
+const dragOverId = ref<string | null>(null);
+
+function handleDragStart(id: string, event: DragEvent) {
+  const target = event.target as HTMLElement | null;
+  if (target?.closest('[contenteditable="true"], button, input')) {
+    event.preventDefault();
+    return;
+  }
+  draggingId.value = id;
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', id);
+  }
+}
+
+function handleDragOver(id: string) {
+  if (draggingId.value && draggingId.value !== id) {
+    dragOverId.value = id;
+  }
+}
+
+function handleDragLeave(id: string) {
+  if (dragOverId.value === id) {
+    dragOverId.value = null;
+  }
+}
+
+function handleDrop(targetId: string) {
+  const fromId = draggingId.value;
+  draggingId.value = null;
+  dragOverId.value = null;
+  if (fromId && fromId !== targetId) {
+    emit('reorder-todo', fromId, targetId);
+  }
+}
+
+function handleDragEnd() {
+  draggingId.value = null;
+  dragOverId.value = null;
+}
 
 const activeItems = computed(() => (props.todoItems || []).filter(i => !i.completed));
 const completedItems = computed(() => (props.todoItems || []).filter(i => i.completed));
@@ -356,10 +413,45 @@ function isAllSubtasksDone(item: TodoItem): boolean {
   padding-left: 4px;
 }
 
+.todo-card-row.is-dragging {
+  opacity: 0.45;
+}
+
+.todo-card-row.is-drag-over {
+  border-top: 2px solid var(--tab-accent, #8b5cf6);
+  padding-top: 4px;
+}
+
 .todo-main-content {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: 6px;
+}
+
+.drag-handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 10px;
+  height: 16px;
+  margin-left: -4px;
+  color: var(--text-light);
+  opacity: 0;
+  cursor: grab;
+  flex-shrink: 0;
+  transition: opacity 0.15s ease;
+}
+
+.todo-card-row:hover .drag-handle {
+  opacity: 0.65;
+}
+
+.drag-handle:hover {
+  opacity: 1 !important;
+}
+
+.drag-handle:active {
+  cursor: grabbing;
 }
 
 /* 圆形 Checkbox */

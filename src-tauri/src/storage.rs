@@ -234,7 +234,11 @@ fn is_recoverable(content: &str, today: NaiveDate) -> bool {
     }
 }
 
+/// 串行化进程内的原子落盘，避免并发异步命令互相踩 `.tmp` 或竞争轮转备份。
+static WRITE_LOCK: Mutex<()> = Mutex::new(());
+
 fn write_atomic(path: &Path, contents: &str) -> Result<(), StorageError> {
+    let _write_guard = WRITE_LOCK.lock().unwrap();
     let tmp = temp_path();
     {
         let mut file = fs::File::create(&tmp).map_err(|e| StorageError::Io(e.to_string()))?;

@@ -94,10 +94,14 @@ const isPreview = ref(false);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 
 watch(
-  () => props.memoText,
-  newVal => {
-    if (newVal !== localText.value) {
-      localText.value = newVal || '';
+  () => [props.catId, props.memoText] as const,
+  ([newCatId, newText], [oldCatId]) => {
+    // 切换分类时始终同步；同一分类在编辑器聚焦输入期间，忽略防抖回传的旧快照，避免回跳光标。
+    const catChanged = newCatId !== oldCatId;
+    const isActivelyEditing =
+      document.activeElement === textareaRef.value && textareaRef.value !== null;
+    if ((catChanged || !isActivelyEditing) && newText !== localText.value) {
+      localText.value = newText || '';
     }
   }
 );
