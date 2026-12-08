@@ -17,12 +17,12 @@
     "tauri": "tauri"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2",
+    "@tauri-apps/api": "^2.13.0",
     "lucide-vue-next": "^0.475.0",
     "vue": "^3.5.13"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2",
+    "@tauri-apps/cli": "^2.13.0",
     "@vitejs/plugin-vue": "^5.2.1",
     "eslint": "10.9.0",
     "eslint-plugin-vue": "10.10.0",
