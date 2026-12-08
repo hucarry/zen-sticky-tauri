@@ -90,6 +90,7 @@ export component MainWindow inherits Window {
                 padding-bottom: 4px;
                 padding-left: dock-left ? 0px : 4px;
                 padding-right: Bridge.dock-side == "right" ? 0px : 4px;
+                spacing: 0px;
 
                 if !dock-left: SidebarTabs { dock-left: false; }
 
@@ -101,10 +102,10 @@ export component MainWindow inherits Window {
                     background: Theme.bg-app;
                     border-width: 1px;
                     border-color: Theme.border-color;
-                    drop-shadow-blur: 14px;
-                    drop-shadow-color: #0000001a;
-                    drop-shadow-offset-x: dock-left ? 2px : -2px;
-                    drop-shadow-offset-y: 4px;
+                    drop-shadow-blur: 10px;
+                    drop-shadow-color: #00000022;
+                    drop-shadow-offset-x: dock-left ? 1px : -1px;
+                    drop-shadow-offset-y: 3px;
                     clip: true;
 
                     VerticalLayout {

@@ -310,19 +310,19 @@ impl ViewModel {
                     .iter()
                     .filter(|i| i.completed)
                     .length_compat();
-                format!("{done}/{total} 完成 · 拖拽排序 · 点击拆解")
+                format!("{done}/{total} 完成")
             }
             CategoryType::Normal => {
-                format!("{} 字符 · Markdown 记事", cat.memo_text.chars().count())
+                format!("{} 字 · Markdown", cat.memo_text.chars().count())
             }
             CategoryType::Secret => {
                 if cat.is_unlocked {
-                    "🔓 已解锁安全便签".to_string()
+                    "🔓 已解锁".to_string()
                 } else {
-                    "🔒 私密加密保护中".to_string()
+                    "🔒 已锁定".to_string()
                 }
             }
-            CategoryType::Timeline => "Zen Sticky".to_string(),
+            CategoryType::Timeline => "日程时间轴".to_string(),
         };
         bridge.set_footer_stats(stats.into());
 

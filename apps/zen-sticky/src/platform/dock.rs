@@ -87,7 +87,7 @@ pub fn apply_dock_state(win: &MainWindow, side: DockSide, collapsed: bool) {
         let win_size = w.outer_size();
         let scale = mon.scale_factor();
 
-        let tab_px = (58.0 * scale) as i32;
+        let tab_px = (62.0 * scale) as i32;
         let tab_px_u32 = tab_px.max(1) as u32;
 
         if collapsed && looks_expanded(win_size.width, tab_px_u32) {

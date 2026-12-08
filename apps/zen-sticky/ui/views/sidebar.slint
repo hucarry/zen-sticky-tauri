@@ -10,48 +10,48 @@ export component SidebarTabs inherits Rectangle {
     property <bool> is-dragging: false;
     property <length> drag-start-y: 0px;
 
-    width: 58px;
+    width: 62px;
     background: transparent;
 
     Flickable {
         x: 0;
-        y: 14px;
+        y: 12px;
         width: parent.width;
-        height: parent.height - 28px;
+        height: parent.height - 24px;
         content-height: tabs-col.preferred-height;
 
         tabs-col := VerticalLayout {
             padding-top: 2px;
             padding-bottom: 2px;
-            padding-left: dock-left ? 0px : 2px;
-            padding-right: dock-left ? 2px : 1px;
-            spacing: 6px;
+            padding-left: 0px;
+            padding-right: 0px;
+            spacing: 4px;
             alignment: start;
 
             for cat[idx] in Bridge.categories: Rectangle {
-                height: cat.is-hidden ? 0px : 28px;
+                height: cat.is-hidden ? 0px : 26px;
                 visible: !cat.is-hidden;
 
                 property <bool> is-active: idx == Bridge.active-index;
-                property <length> tab-w: is-active ? 58px : (tab-ta.has-hover ? 54px : 48px);
+                property <length> tab-w: is-active ? 62px : (tab-ta.has-hover ? 59px : 55px);
 
-                animate tab-w { duration: 200ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+                animate tab-w { duration: 150ms; easing: ease-out; }
 
                 Rectangle {
                     x: dock-left ? 0px : parent.width - self.width;
                     y: 0;
                     width: tab-w;
-                    height: 28px;
+                    height: 26px;
                     background: cat.tab-color;
-                    opacity: (is-dragging && drag-index == idx) ? 0.45 : (is-active ? 1.0 : 0.92);
-                    border-top-left-radius: dock-left ? 0px : 8px;
-                    border-bottom-left-radius: dock-left ? 0px : 8px;
-                    border-top-right-radius: dock-left ? 8px : 0px;
-                    border-bottom-right-radius: dock-left ? 8px : 0px;
-                    drop-shadow-blur: is-active ? 8px : 4px;
-                    drop-shadow-color: #00000024;
-                    drop-shadow-offset-x: dock-left ? 2px : -2px;
-                    drop-shadow-offset-y: is-active ? 3px : 1px;
+                    opacity: (is-dragging && drag-index == idx) ? 0.45 : (is-active ? 1.0 : (tab-ta.has-hover ? 0.96 : 0.82));
+                    border-top-left-radius: dock-left ? 0px : 5px;
+                    border-bottom-left-radius: dock-left ? 0px : 5px;
+                    border-top-right-radius: dock-left ? 5px : 0px;
+                    border-bottom-right-radius: dock-left ? 5px : 0px;
+                    drop-shadow-blur: is-active ? 6px : 2px;
+                    drop-shadow-color: #00000020;
+                    drop-shadow-offset-x: dock-left ? 1px : -1px;
+                    drop-shadow-offset-y: is-active ? 2px : 1px;
 
                     // 拖拽目标指示线
                     if is-dragging && over-index == idx && drag-index != idx: Rectangle {
@@ -63,14 +63,14 @@ export component SidebarTabs inherits Rectangle {
                     }
 
                     HorizontalLayout {
-                        padding-left: 5px;
-                        padding-right: 5px;
+                        padding-left: 4px;
+                        padding-right: 4px;
                         spacing: 3px;
                         alignment: center;
 
                         Image {
-                            width: 11px;
-                            height: 11px;
+                            width: 10px;
+                            height: 10px;
                             y: (parent.height - self.height) / 2;
                             colorize: #ffffff;
                             source: cat.kind == "timeline" ? @image-url("../../assets/icons/clock.svg")
@@ -82,20 +82,20 @@ export component SidebarTabs inherits Rectangle {
                         Text {
                             text: cat.short-name;
                             color: #ffffff;
-                            font-size: 10px;
+                            font-size: 9.5px;
                             font-weight: 700;
                             vertical-alignment: center;
                         }
 
                         if cat.pending-count > 0: Rectangle {
-                            width: 14px;
-                            height: 14px;
+                            width: Math.max(13px, badge-num.preferred-width + 5px);
+                            height: 13px;
                             y: (parent.height - self.height) / 2;
-                            border-radius: 7px;
-                            background: #ffffffe6;
-                            Text {
+                            border-radius: 3px;
+                            background: #ffffffeb;
+                            badge-num := Text {
                                 text: cat.pending-count;
-                                color: #1e293b;
+                                color: #0f172a;
                                 font-size: 8.5px;
                                 font-weight: 800;
                                 horizontal-alignment: center;
@@ -145,20 +145,20 @@ export component SidebarTabs inherits Rectangle {
 
             // 新建分类 "+" 按钮
             Rectangle {
-                height: 28px;
+                height: 26px;
                 Rectangle {
-                    property <length> add-w: add-ta.has-hover ? 50px : 44px;
+                    property <length> add-w: add-ta.has-hover ? 52px : 46px;
                     animate add-w { duration: 150ms; }
                     x: dock-left ? 0px : parent.width - self.width;
                     width: add-w;
-                    height: 28px;
-                    background: add-ta.has-hover ? #ffffff : #f1f5f9e6;
+                    height: 24px;
+                    background: add-ta.has-hover ? #ffffff : #f8fafce6;
                     border-width: 1px;
-                    border-color: add-ta.has-hover ? #64748b : #94a3b8b3;
-                    border-top-left-radius: dock-left ? 0px : 8px;
-                    border-bottom-left-radius: dock-left ? 0px : 8px;
-                    border-top-right-radius: dock-left ? 8px : 0px;
-                    border-bottom-right-radius: dock-left ? 8px : 0px;
+                    border-color: add-ta.has-hover ? #475569 : #94a3b8;
+                    border-top-left-radius: dock-left ? 0px : 5px;
+                    border-bottom-left-radius: dock-left ? 0px : 5px;
+                    border-top-right-radius: dock-left ? 5px : 0px;
+                    border-bottom-right-radius: dock-left ? 5px : 0px;
 
                     Image {
                         source: @image-url("../../assets/icons/plus.svg");

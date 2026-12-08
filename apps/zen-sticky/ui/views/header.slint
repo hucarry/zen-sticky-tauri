@@ -3,7 +3,7 @@ import { Bridge } from "../bridge.slint";
 import { IconButton } from "../widgets/common.slint";
 
 export component HeaderBar inherits Rectangle {
-    height: 36px;
+    height: 34px;
     background: transparent;
 
     // 底部细分割线
@@ -47,21 +47,23 @@ export component HeaderBar inherits Rectangle {
                 y: (parent.height - self.height) / 2;
                 height: 16px;
                 width: badge-txt.preferred-width + 10px;
-                border-radius: 4px;
-                background: Bridge.active-cat-kind == "secret" ? #f43f5e1f
-                          : Bridge.active-cat-kind == "timeline" ? #3b82f61f
-                          : Bridge.active-cat-kind == "normal" ? #10b9811f
-                          : #8b5cf61f;
+                border-radius: 3px;
+                border-width: 1px;
+                border-color: Bridge.active-cat-kind == "secret" ? #e11d4844
+                            : Bridge.active-cat-kind == "timeline" ? #2563eb44
+                            : Bridge.active-cat-kind == "normal" ? #05966944
+                            : #6d28d944;
+                background: Theme.bg-subtle;
 
                 badge-txt := Text {
                     text: Bridge.active-cat-kind == "secret" ? "私密"
                         : Bridge.active-cat-kind == "timeline" ? "时间轴"
                         : Bridge.active-cat-kind == "normal" ? "记事"
                         : "待办";
-                    color: Bridge.active-cat-kind == "secret" ? #f43f5e
-                         : Bridge.active-cat-kind == "timeline" ? #3b82f6
-                         : Bridge.active-cat-kind == "normal" ? #10b981
-                         : #8b5cf6;
+                    color: Bridge.active-cat-kind == "secret" ? #e11d48
+                         : Bridge.active-cat-kind == "timeline" ? #2563eb
+                         : Bridge.active-cat-kind == "normal" ? #059669
+                         : #6d28d9;
                     font-size: 9px;
                     font-weight: 700;
                     horizontal-alignment: center;

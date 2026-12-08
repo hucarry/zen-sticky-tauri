@@ -24,15 +24,15 @@ export component TodoView inherits Rectangle {
         content-height: content-col.preferred-height;
 
         content-col := VerticalLayout {
-            padding: 10px;
-            spacing: 8px;
+            padding: 8px;
+            spacing: 6px;
             alignment: start;
 
             // 顶部快速新增输入框
             Rectangle {
-                height: 30px;
-                border-radius: 6px;
-                background: new-input.has-focus ? Theme.bg-card : Theme.bg-subtle;
+                height: 28px;
+                border-radius: 4px;
+                background: new-input.has-focus ? Theme.bg-app : Theme.bg-subtle;
                 border-width: 1px;
                 border-color: new-input.has-focus ? Theme.tab-accent : Theme.border-subtle;
 
@@ -156,15 +156,15 @@ export component TodoView inherits Rectangle {
                             }
                         }
 
-                        // 圆形勾选框
+                        // 勾选框（利落微圆角方框）
                         Rectangle {
-                            width: 15px;
-                            height: 15px;
+                            width: 14px;
+                            height: 14px;
                             y: 2px;
-                            border-radius: 7.5px;
+                            border-radius: 3.5px;
                             border-width: 1.5px;
-                            border-color: check-ta.has-hover ? Theme.accent-violet : Theme.text-light;
-                            background: #ffffff;
+                            border-color: check-ta.has-hover ? Theme.tab-accent : Theme.text-light;
+                            background: transparent;
                             accessible-role: checkbox;
                             accessible-checked: item.completed;
                             accessible-label: item.display-text;
@@ -241,8 +241,10 @@ export component TodoView inherits Rectangle {
                                 Rectangle {
                                     height: 16px;
                                     width: due-row.preferred-width + 8px;
-                                    border-radius: 4px;
-                                    background: item.is-overdue ? #f43f5e1a : Theme.bg-subtle;
+                                    border-radius: 3px;
+                                    background: item.is-overdue ? #e11d4818 : Theme.bg-subtle;
+                                    border-width: 1px;
+                                    border-color: item.is-overdue ? #e11d4844 : Theme.border-subtle;
 
                                     due-row := HorizontalLayout {
                                         x: 4px;
@@ -272,8 +274,10 @@ export component TodoView inherits Rectangle {
                                 if item.subtasks-total > 0: Rectangle {
                                     height: 16px;
                                     width: st-row.preferred-width + 8px;
-                                    border-radius: 4px;
-                                    background: item.subtasks-done == item.subtasks-total ? #10b9811a : Theme.bg-subtle;
+                                    border-radius: 3px;
+                                    background: item.subtasks-done == item.subtasks-total ? #05966918 : Theme.bg-subtle;
+                                    border-width: 1px;
+                                    border-color: item.subtasks-done == item.subtasks-total ? #05966944 : Theme.border-subtle;
 
                                     st-row := HorizontalLayout {
                                         x: 4px;
@@ -302,8 +306,8 @@ export component TodoView inherits Rectangle {
                                 // + 拆解
                                 if item.subtasks-total == 0: Rectangle {
                                     height: 16px;
-                                    width: 38px;
-                                    border-radius: 4px;
+                                    width: 36px;
+                                    border-radius: 3px;
                                     background: dis-ta.has-hover ? Theme.bg-hover : transparent;
                                     Text {
                                         text: "+ 拆解";
@@ -322,8 +326,8 @@ export component TodoView inherits Rectangle {
                                 Rectangle {
                                     width: 16px;
                                     height: 16px;
-                                    border-radius: 4px;
-                                    background: item.is-pinned ? #8b5cf61a : (pin-ta.has-hover ? Theme.bg-hover : transparent);
+                                    border-radius: 3px;
+                                    background: pin-ta.has-hover ? Theme.bg-hover : transparent;
                                     Image {
                                         source: @image-url("../../assets/icons/pin.svg");
                                         width: 9px;
@@ -363,21 +367,22 @@ export component TodoView inherits Rectangle {
 
                     // 子任务折叠区
                     if item.subtasks-total > 0 && !item.subtasks-collapsed: VerticalLayout {
-                        padding-left: 30px;
+                        padding-left: 28px;
+                        padding-right: 4px;
                         spacing: 4px;
 
                         for st in item.subtasks: HorizontalLayout {
                             spacing: 6px;
-                            alignment: start;
+                            alignment: stretch;
 
                             Rectangle {
                                 width: 12px;
                                 height: 12px;
                                 y: 2px;
-                                border-radius: 6px;
+                                border-radius: 3px;
                                 border-width: 1.2px;
                                 border-color: st.completed ? Theme.accent-emerald : Theme.text-light;
-                                background: st.completed ? Theme.accent-emerald : #ffffff;
+                                background: st.completed ? Theme.accent-emerald : transparent;
 
                                 if st.completed: Image {
                                     source: @image-url("../../assets/icons/check.svg");
@@ -444,16 +449,17 @@ export component TodoView inherits Rectangle {
                             }
 
                             Rectangle {
-                                width: 14px;
-                                height: 14px;
+                                width: 16px;
+                                height: 16px;
+                                y: 1px;
                                 border-radius: 3px;
-                                background: st-del-ta.has-hover ? #f43f5e1a : transparent;
+                                background: st-del-ta.has-hover ? #e11d481a : transparent;
                                 Image {
                                     source: @image-url("../../assets/icons/x.svg");
                                     width: 8px;
                                     height: 8px;
-                                    x: 3px;
-                                    y: 3px;
+                                    x: 4px;
+                                    y: 4px;
                                     colorize: st-del-ta.has-hover ? Theme.accent-rose : Theme.text-light;
                                 }
                                 st-del-ta := TouchArea {

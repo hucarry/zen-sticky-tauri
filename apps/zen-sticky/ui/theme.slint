@@ -6,26 +6,26 @@ export global Theme {
     in-out property <color> tab-accent: #8b5cf6;
     in-out property <bool> is-dark: false;
 
-    // —— 派生（与 syncPaletteVars 一致）——
-    out property <color> bg-card: is-dark ? #ffffff14 : #ffffffd9;
-    out property <color> bg-hover: is-dark ? #ffffff1a : #0000000d;
-    out property <color> bg-subtle: is-dark ? #ffffff0d : #00000006;
-    out property <color> border-subtle: is-dark ? #ffffff1a : #00000010;
-    out property <color> text-muted: is-dark ? #ffffff9e : #64748b;
-    out property <color> text-light: is-dark ? #ffffff66 : #94a3b8;
+    // —— 派生（克制、锐利的桌面工具质感）——
+    out property <color> bg-card: is-dark ? #27272a : #f8fafc;
+    out property <color> bg-hover: is-dark ? #ffffff18 : #0f172a0d;
+    out property <color> bg-subtle: is-dark ? #ffffff0a : #0f172a07;
+    out property <color> border-subtle: is-dark ? #ffffff18 : #0f172a14;
+    out property <color> text-muted: is-dark ? #a1a1aa : #475569;
+    out property <color> text-light: is-dark ? #71717a : #94a3b8;
 
     // —— 固定语义色 ——
-    out property <color> accent-rose: #f43f5e;
-    out property <color> accent-emerald: #10b981;
-    out property <color> accent-violet: #8b5cf6;
-    out property <color> accent-amber: #f59e0b;
+    out property <color> accent-rose: #e11d48;
+    out property <color> accent-emerald: #059669;
+    out property <color> accent-violet: #6d28d9;
+    out property <color> accent-amber: #d97706;
 
     // —— 尺寸 ——
-    out property <length> radius-card: 12px;
-    out property <length> radius-sm: 5px;
+    out property <length> radius-card: 8px;
+    out property <length> radius-sm: 4px;
     out property <length> font-base: 12px;
     out property <length> font-sm: 11px;
     out property <length> font-xs: 10px;
-    out property <length> tab-width: 58px;
+    out property <length> tab-width: 62px;
     out property <string> font-family: "Microsoft YaHei UI";
 }
