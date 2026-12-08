@@ -1,0 +1,30 @@
+[package]
+name = "zen-sticky"
+version = "0.1.0"
+edition = "2021"
+description = "Ultra-compact native desktop sticky note widget built with Rust and Slint"
+
+[dependencies]
+zen-core = { path = "../../crates/zen-core" }
+slint = { version = "1.19", features = ["backend-winit", "renderer-femtovg", "unstable-winit-030"] }
+tray-icon = "0.21"
+muda = "0.17"
+global-hotkey = "0.7"
+auto-launch = "0.6"
+tauri-winrt-notification = "0.8"
+rfd = "0.15"
+chrono = "0.4"
+serde_json = "1.0"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Graphics_Dwm",
+] }
+
+[build-dependencies]
+slint-build = "1.19"
+winresource = "0.1"

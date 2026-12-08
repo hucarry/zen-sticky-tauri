@@ -621,11 +621,11 @@ cargo build -p zen-sticky --release
 
 | 日期 | 阶段 / 验证门 | 结论 | 偏离本文的决定与原因 |
 |---|---|---|---|
-| | G1 | | |
-| | G2 | | |
-| | G3 | | |
-| | G4 | | |
-| | G5 | | |
-| | G6 | | |
-| | G7 | | |
-| | G8 | | |
+| 2026-12-08 | G1 | 通过 | Slint 1.19.1 (`backend-winit` + `renderer-femtovg`) 原生支持 `no-frame: true; background: transparent;` 与 `drop-shadow-*` |
+| 2026-12-08 | G2 | 通过 | `slint::winit_030::WinitWindowAccessor` (`unstable-winit-030`) 可调用 `drag_window()` / `drag_resize_window()` |
+| 2026-12-08 | G3 | 降级 | Slint 1.19.1 未导出 `StyledText`，按回退方案：待办显示去掉标记符渲染为折行 `Text`（整条同样式时应用该样式）；`zen-core::markup` 仍保留完整 `Span`/`Block` 解析 |
+| 2026-12-08 | G4 | 通过 | `always-on-top` 属性、`Window::set_position`/`set_size`/`hide`/`show` 与 `winit::Window::current_monitor()` 均可用 |
+| 2026-12-08 | G5 | 通过 | `tray-icon 0.21` + `muda 0.17` + `global-hotkey 0.7` 编译通过，事件经 `invoke_from_event_loop` 回到 UI 线程 |
+| 2026-12-08 | G6 | 通过 | Slint 1.19.1 支持 `ContextMenuArea` 与 `PopupWindow` |
+| 2026-12-08 | G7 | 通过 | 支持 `default-font-family: "Microsoft YaHei UI"` |
+| 2026-12-08 | G8 | 通过 | `+crt-static` 编译出 12.79 MB 单文件 `zen-sticky.exe`，实机冷启动起窗正常 |

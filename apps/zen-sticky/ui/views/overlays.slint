@@ -1,0 +1,428 @@
+import { AboutSlint } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Bridge } from "../bridge.slint";
+
+export component NewCategoryDrawer inherits Rectangle {
+    background: #00000033;
+    TouchArea { clicked => { Bridge.show-new-cat-drawer = false; } }
+
+    Rectangle {
+        x: 8px;
+        y: parent.height - self.height - 8px;
+        width: parent.width - 16px;
+        height: 170px;
+        border-radius: 10px;
+        background: Theme.bg-app;
+        border-width: 1px;
+        border-color: Theme.border-color;
+        drop-shadow-blur: 14px;
+        drop-shadow-color: #00000030;
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text { text: "新建便签分类"; color: Theme.text-main; font-size: 12px; font-weight: 700; }
+                Rectangle {
+                    width: 20px; height: 20px;
+                    Text { text: "×"; color: Theme.text-muted; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { mouse-cursor: pointer; clicked => { Bridge.show-new-cat-drawer = false; } }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                Rectangle {
+                    horizontal-stretch: 1; height: 52px; border-radius: 8px;
+                    background: todo-ta.has-hover ? Theme.bg-hover : Theme.bg-subtle;
+                    border-width: 1px; border-color: Theme.border-subtle;
+                    VerticalLayout {
+                        padding: 8px; spacing: 2px; alignment: center;
+                        Text { text: "📝 待办清单"; color: Theme.text-main; font-size: 11px; font-weight: 700; }
+                        Text { text: "任务拆解与日程"; color: Theme.text-muted; font-size: 9.5px; }
+                    }
+                    todo-ta := TouchArea { mouse-cursor: pointer; clicked => { Bridge.create-category("todo"); } }
+                }
+                Rectangle {
+                    horizontal-stretch: 1; height: 52px; border-radius: 8px;
+                    background: norm-ta.has-hover ? Theme.bg-hover : Theme.bg-subtle;
+                    border-width: 1px; border-color: Theme.border-subtle;
+                    VerticalLayout {
+                        padding: 8px; spacing: 2px; alignment: center;
+                        Text { text: "📖 便签记事"; color: Theme.text-main; font-size: 11px; font-weight: 700; }
+                        Text { text: "Markdown 笔记"; color: Theme.text-muted; font-size: 9.5px; }
+                    }
+                    norm-ta := TouchArea { mouse-cursor: pointer; clicked => { Bridge.create-category("normal"); } }
+                }
+            }
+
+            if Bridge.is-timeline-hidden || Bridge.is-secret-hidden: HorizontalLayout {
+                spacing: 8px;
+                if Bridge.is-timeline-hidden: Rectangle {
+                    horizontal-stretch: 1; height: 36px; border-radius: 7px;
+                    background: Theme.bg-subtle;
+                    Text { text: "📅 显示日程时间轴"; color: Theme.text-main; font-size: 10.5px; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { mouse-cursor: pointer; clicked => { Bridge.toggle-timeline-tab(); } }
+                }
+                if Bridge.is-secret-hidden: Rectangle {
+                    horizontal-stretch: 1; height: 36px; border-radius: 7px;
+                    background: Theme.bg-subtle;
+                    Text { text: "🔒 显示私密备忘"; color: Theme.text-main; font-size: 10.5px; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { mouse-cursor: pointer; clicked => { Bridge.toggle-secret-tab(); } }
+                }
+            }
+        }
+    }
+}
+
+export component EditTabDrawer inherits Rectangle {
+    background: #00000033;
+    TouchArea { clicked => { Bridge.show-edit-tab-drawer = false; } }
+
+    Rectangle {
+        x: 8px;
+        y: parent.height - self.height - 8px;
+        width: parent.width - 16px;
+        height: 248px;
+        border-radius: 10px;
+        background: Theme.bg-app;
+        border-width: 1px;
+        border-color: Theme.border-color;
+        drop-shadow-blur: 14px;
+        drop-shadow-color: #00000030;
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text { text: "设置标签"; color: Theme.text-main; font-size: 12px; font-weight: 700; }
+                Rectangle {
+                    width: 20px; height: 20px;
+                    Text { text: "×"; color: Theme.text-muted; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { mouse-cursor: pointer; clicked => { Bridge.show-edit-tab-drawer = false; } }
+                }
+            }
+
+            // 名称输入
+            HorizontalLayout {
+                spacing: 6px;
+                Rectangle {
+                    horizontal-stretch: 1; height: 28px; border-radius: 5px;
+                    background: Theme.bg-card; border-width: 1px; border-color: Theme.border-color;
+                    TextInput {
+                        x: 6px; width: parent.width - 12px;
+                        text <=> Bridge.editing-tab-name;
+                        font-size: 11px; color: Theme.text-main; vertical-alignment: center;
+                        accepted => { Bridge.save-tab-name(Bridge.editing-tab-index, Bridge.editing-tab-name); }
+                    }
+                }
+                Rectangle {
+                    width: 48px; height: 28px; border-radius: 5px;
+                    background: Theme.tab-accent;
+                    Text { text: "保存"; color: #ffffff; font-size: 10.5px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { mouse-cursor: pointer; clicked => { Bridge.save-tab-name(Bridge.editing-tab-index, Bridge.editing-tab-name); } }
+                }
+            }
+
+            // 配色选择
+            HorizontalLayout {
+                alignment: space-between;
+                Text { text: "主题配色"; color: Theme.text-muted; font-size: 10px; }
+                Text {
+                    text: "恢复默认"; color: Theme.tab-accent; font-size: 10px;
+                    TouchArea { mouse-cursor: pointer; clicked => { Bridge.reset-default-theme(Bridge.editing-tab-index); } }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 4px;
+                for pal[p-idx] in Bridge.palettes: Rectangle {
+                    horizontal-stretch: 1; height: 34px; border-radius: 6px;
+                    background: pal.bg;
+                    border-width: p-idx == Bridge.editing-tab-theme ? 2px : 1px;
+                    border-color: p-idx == Bridge.editing-tab-theme ? pal.tab-color : pal.border;
+                    VerticalLayout {
+                        padding: 3px; spacing: 2px; alignment: center;
+                        Rectangle { width: 10px; height: 4px; x: (parent.width - 10px)/2; border-radius: 2px; background: pal.tab-color; }
+                        Text { text: pal.name; color: pal.text; font-size: 8.5px; horizontal-alignment: center; }
+                    }
+                    TouchArea { mouse-cursor: pointer; clicked => { Bridge.select-tab-theme(Bridge.editing-tab-index, p-idx); } }
+                }
+            }
+
+            if Bridge.editing-tab-kind == "timeline" || Bridge.editing-tab-kind == "secret": Rectangle {
+                height: 28px; border-radius: 6px; background: Theme.bg-subtle;
+                Text {
+                    text: Bridge.editing-tab-kind == "timeline" ? "📅 隐藏日程时间轴标签" : "🔒 隐藏私密备忘标签";
+                    color: Theme.text-muted; font-size: 10.5px; horizontal-alignment: center; vertical-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        Bridge.show-edit-tab-drawer = false;
+                        if (Bridge.editing-tab-kind == "timeline") { Bridge.toggle-timeline-tab(); }
+                        else { Bridge.toggle-secret-tab(); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component MenuRow inherits Rectangle {
+    in property <string> label;
+    in property <color> label-color: Theme.text-main;
+    callback clicked();
+
+    height: 26px;
+    border-radius: 5px;
+    background: ta.has-hover ? Theme.bg-hover : transparent;
+    Text {
+        x: 8px;
+        text: label;
+        color: label-color;
+        font-size: 10.5px;
+        vertical-alignment: center;
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component MoreMenu inherits Rectangle {
+    background: transparent;
+    TouchArea { clicked => { Bridge.show-more-menu = false; } }
+
+    Rectangle {
+        x: parent.width - self.width - 10px;
+        y: 40px;
+        width: 172px;
+        height: menu-col.preferred-height;
+        border-radius: 8px;
+        background: Theme.bg-app;
+        border-width: 1px;
+        border-color: Theme.border-color;
+        drop-shadow-blur: 12px;
+        drop-shadow-color: #00000028;
+        TouchArea {}
+
+        menu-col := VerticalLayout {
+            padding: 5px;
+            spacing: 2px;
+
+            MenuRow {
+                label: Bridge.auto-hide-enabled ? "🧲 贴边自动隐藏 (已开启)" : "⬜ 贴边自动隐藏 (已关闭)";
+                clicked => { Bridge.toggle-auto-hide(); }
+            }
+            Rectangle { height: 1px; background: Theme.border-subtle; }
+            MenuRow {
+                label: "↩️ 撤销上一步 (Ctrl+Z)";
+                clicked => { Bridge.show-more-menu = false; Bridge.undo(); }
+            }
+            MenuRow {
+                label: "📤 导出数据备份 (JSON)";
+                clicked => { Bridge.show-more-menu = false; Bridge.request-export(); }
+            }
+            MenuRow {
+                label: "📥 导入数据备份";
+                clicked => { Bridge.show-more-menu = false; Bridge.trigger-import(); }
+            }
+            Rectangle { height: 1px; background: Theme.border-subtle; }
+
+            if Bridge.active-cat-kind == "timeline": MenuRow {
+                label: "📅 隐藏日程时间轴标签";
+                label-color: Theme.accent-amber;
+                clicked => { Bridge.show-more-menu = false; Bridge.toggle-timeline-tab(); }
+            }
+            if Bridge.active-cat-kind == "secret": MenuRow {
+                label: "🔒 隐藏私密备忘标签";
+                label-color: Theme.accent-amber;
+                clicked => { Bridge.show-more-menu = false; Bridge.toggle-secret-tab(); }
+            }
+            if Bridge.active-cat-kind != "timeline" && Bridge.active-cat-kind != "secret": VerticalLayout {
+                spacing: 2px;
+                if Bridge.is-timeline-hidden: MenuRow {
+                    label: "📅 显示日程时间轴标签";
+                    clicked => { Bridge.show-more-menu = false; Bridge.toggle-timeline-tab(); }
+                }
+                if Bridge.is-secret-hidden: MenuRow {
+                    label: "🔒 显示私密备忘标签";
+                    clicked => { Bridge.show-more-menu = false; Bridge.toggle-secret-tab(); }
+                }
+                MenuRow {
+                    label: "🗑️ 删除当前便签";
+                    label-color: Theme.accent-rose;
+                    clicked => { Bridge.show-more-menu = false; Bridge.request-delete-category(); }
+                }
+            }
+            Rectangle { height: 1px; background: Theme.border-subtle; }
+            MenuRow {
+                label: "ℹ️ 关于 Zen Sticky";
+                clicked => { Bridge.show-more-menu = false; Bridge.show-about-modal = true; }
+            }
+        }
+    }
+}
+
+export component ConfirmModal inherits Rectangle {
+    in property <string> title;
+    in property <string> desc;
+    in property <string> confirm-label: "确认";
+    in property <color> confirm-color: Theme.accent-rose;
+    callback cancel();
+    callback confirm();
+
+    background: #00000044;
+    TouchArea { clicked => { root.cancel(); } }
+
+    Rectangle {
+        x: 20px;
+        y: (parent.height - self.height) / 2;
+        width: parent.width - 40px;
+        height: col.preferred-height;
+        border-radius: 10px;
+        background: Theme.bg-app;
+        border-width: 1px;
+        border-color: Theme.border-color;
+        drop-shadow-blur: 16px;
+        drop-shadow-color: #00000038;
+        TouchArea {}
+
+        col := VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+
+            Text { text: title; color: Theme.text-main; font-size: 12.5px; font-weight: 700; wrap: word-wrap; }
+            Text { text: desc; color: Theme.text-muted; font-size: 10.5px; wrap: word-wrap; }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+                Rectangle {
+                    width: 56px; height: 26px; border-radius: 5px; background: Theme.bg-subtle;
+                    Text { text: "取消"; color: Theme.text-muted; font-size: 10.5px; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.cancel(); } }
+                }
+                Rectangle {
+                    width: 72px; height: 26px; border-radius: 5px; background: confirm-color;
+                    Text { text: confirm-label; color: #ffffff; font-size: 10.5px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.confirm(); } }
+                }
+            }
+        }
+    }
+}
+
+export component ExportModal inherits Rectangle {
+    background: #00000044;
+    TouchArea { clicked => { Bridge.show-export-confirm = false; } }
+
+    Rectangle {
+        x: 20px;
+        y: (parent.height - self.height) / 2;
+        width: parent.width - 40px;
+        height: col.preferred-height;
+        border-radius: 10px;
+        background: Theme.bg-app;
+        border-width: 1px;
+        border-color: Theme.border-color;
+        drop-shadow-blur: 16px;
+        drop-shadow-color: #00000038;
+        TouchArea {}
+
+        col := VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+
+            Text { text: "📤 导出数据备份"; color: Theme.text-main; font-size: 12.5px; font-weight: 700; }
+            Text { text: "待办、日程与记事内容都会写进这个 JSON 文件。"; color: Theme.text-muted; font-size: 10.5px; wrap: word-wrap; }
+
+            Rectangle {
+                border-radius: 6px;
+                background: Theme.bg-subtle;
+                height: opt-col.preferred-height;
+                opt-col := VerticalLayout {
+                    padding: 8px;
+                    spacing: 4px;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Rectangle {
+                            width: 14px; height: 14px; y: 1px; border-radius: 3px;
+                            border-width: 1.5px;
+                            border-color: Bridge.include-secrets-in-export ? Theme.tab-accent : Theme.text-light;
+                            background: Bridge.include-secrets-in-export ? Theme.tab-accent : transparent;
+                            if Bridge.include-secrets-in-export: Text {
+                                text: "✓"; color: #ffffff; font-size: 9px; horizontal-alignment: center; vertical-alignment: center;
+                            }
+                        }
+                        Text { text: "包含私密便签内容（密文）"; color: Theme.text-main; font-size: 10.5px; font-weight: 700; }
+                    }
+                    Text {
+                        text: Bridge.include-secrets-in-export
+                            ? "文件里的私密内容只靠你的 PIN 保护，且不受应用内的错误次数限制，请不要放在网盘或聊天里。"
+                            : "不勾选时私密便签会以「未设置 PIN」的空白状态导回，其余内容不受影响。";
+                        color: Theme.text-muted;
+                        font-size: 9.5px;
+                        wrap: word-wrap;
+                    }
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { Bridge.include-secrets-in-export = !Bridge.include-secrets-in-export; }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+                Rectangle {
+                    width: 56px; height: 26px; border-radius: 5px; background: Theme.bg-subtle;
+                    Text { text: "取消"; color: Theme.text-muted; font-size: 10.5px; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { mouse-cursor: pointer; clicked => { Bridge.show-export-confirm = false; } }
+                }
+                Rectangle {
+                    width: 64px; height: 26px; border-radius: 5px; background: Theme.tab-accent;
+                    Text { text: "导出"; color: #ffffff; font-size: 10.5px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { mouse-cursor: pointer; clicked => { Bridge.confirm-export(Bridge.include-secrets-in-export); } }
+                }
+            }
+        }
+    }
+}
+
+export component AboutModal inherits Rectangle {
+    background: #00000044;
+    TouchArea { clicked => { Bridge.show-about-modal = false; } }
+
+    Rectangle {
+        x: 24px;
+        y: (parent.height - self.height) / 2;
+        width: parent.width - 48px;
+        height: col.preferred-height;
+        border-radius: 10px;
+        background: Theme.bg-app;
+        border-width: 1px;
+        border-color: Theme.border-color;
+        drop-shadow-blur: 16px;
+        drop-shadow-color: #00000038;
+        TouchArea {}
+
+        col := VerticalLayout {
+            padding: 14px;
+            spacing: 8px;
+
+            Text { text: "Zen Sticky v0.1.0"; color: Theme.text-main; font-size: 13px; font-weight: 700; horizontal-alignment: center; }
+            Text { text: "轻量级桌面原生便签 · Rust + Slint"; color: Theme.text-muted; font-size: 10.5px; horizontal-alignment: center; }
+            AboutSlint { height: 74px; }
+            Rectangle {
+                height: 26px; width: 64px; x: (parent.width - 64px) / 2; border-radius: 5px; background: Theme.tab-accent;
+                Text { text: "关闭"; color: #ffffff; font-size: 10.5px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { mouse-cursor: pointer; clicked => { Bridge.show-about-modal = false; } }
+            }
+        }
+    }
+}

@@ -3,59 +3,31 @@ name: Release
 on:
   push:
     tags:
-      - 'v*'
+      - "v*"
+
+permissions:
+  contents: write
 
 jobs:
-  release:
-    permissions:
-      contents: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: 'windows-latest'
-            args: ''
-
-    runs-on: ${{ matrix.platform }}
+  build-windows:
+    name: 构建 Windows 单文件绿色版
+    runs-on: windows-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: 构建 Release 单文件 exe
+        run: cargo build -p zen-sticky --release
+
+      - name: 归档产物
+        run: |
+          New-Item -ItemType Directory -Force -Path dist_release | Out-Null
+          Copy-Item -Force target/release/zen-sticky.exe dist_release/zen_sticky_portable_x64.exe
+
+      - name: 发布 GitHub Release
+        uses: softprops/action-gh-release@v2
         with:
-          node-version: '20'
-          cache: npm
-
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Rust cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: './src-tauri -> target'
-
-      - name: Install frontend dependencies
-        run: npm ci
-
-      - name: Build Tauri and create GitHub Release
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tagName: ${{ github.ref_name }}
-          releaseName: 'Zen Sticky ${{ github.ref_name }}'
-          releaseBody: |
-            ## 🎉 Zen Sticky ${{ github.ref_name }} 发布日志
-
-            ### ✨ 核心功能特性
-            - 📋 **多功能便签**：待办清单（多级子任务）、日程时间轴看板、极简记事备忘与私密便签
-            - 🔐 **银行级加密**：基于 Argon2id + XChaCha20-Poly1305 的私密备忘与防爆破保护
-            - 🎨 **拟物化与现代设计**：7 大莫兰迪调色板、左侧凸出实体书签与 30 步撤销历史
-            - 🪟 **原生桌面体验**：无边框半透明贴合桌面、屏幕边缘吸附自动折叠收起、系统托盘常驻与开发者调试工具箱
-
-            ---
-            *适用于 64 位 Windows 系统 (Windows 10/11)*
-          releaseDraft: false
-          prerelease: false
-          args: ${{ matrix.args }}
+          files: dist_release/zen_sticky_portable_x64.exe

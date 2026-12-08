@@ -1,0 +1,184 @@
+import { Theme } from "../theme.slint";
+import { CategoryVm } from "../types.slint";
+import { Bridge } from "../bridge.slint";
+
+export component SidebarTabs inherits Rectangle {
+    in property <bool> dock-left: false;
+
+    property <int> drag-index: -1;
+    property <int> over-index: -1;
+    property <bool> is-dragging: false;
+    property <length> drag-start-y: 0px;
+
+    width: 58px;
+    background: transparent;
+
+    Flickable {
+        x: 0;
+        y: 14px;
+        width: parent.width;
+        height: parent.height - 28px;
+        content-height: tabs-col.preferred-height;
+
+        tabs-col := VerticalLayout {
+            padding-top: 2px;
+            padding-bottom: 2px;
+            padding-left: dock-left ? 0px : 2px;
+            padding-right: dock-left ? 2px : 1px;
+            spacing: 6px;
+            alignment: start;
+
+            for cat[idx] in Bridge.categories: Rectangle {
+                height: cat.is-hidden ? 0px : 28px;
+                visible: !cat.is-hidden;
+
+                property <bool> is-active: idx == Bridge.active-index;
+                property <length> tab-w: is-active ? 58px : (tab-ta.has-hover ? 54px : 48px);
+
+                animate tab-w { duration: 200ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+
+                Rectangle {
+                    x: dock-left ? 0px : parent.width - self.width;
+                    y: 0;
+                    width: tab-w;
+                    height: 28px;
+                    background: cat.tab-color;
+                    opacity: (is-dragging && drag-index == idx) ? 0.45 : (is-active ? 1.0 : 0.92);
+                    border-top-left-radius: dock-left ? 0px : 8px;
+                    border-bottom-left-radius: dock-left ? 0px : 8px;
+                    border-top-right-radius: dock-left ? 8px : 0px;
+                    border-bottom-right-radius: dock-left ? 8px : 0px;
+                    drop-shadow-blur: is-active ? 8px : 4px;
+                    drop-shadow-color: #00000024;
+                    drop-shadow-offset-x: dock-left ? 2px : -2px;
+                    drop-shadow-offset-y: is-active ? 3px : 1px;
+
+                    // 拖拽目标指示线
+                    if is-dragging && over-index == idx && drag-index != idx: Rectangle {
+                        x: 2px;
+                        y: 0px;
+                        width: parent.width - 4px;
+                        height: 2px;
+                        background: #ffffff;
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 5px;
+                        padding-right: 5px;
+                        spacing: 3px;
+                        alignment: center;
+
+                        Image {
+                            width: 11px;
+                            height: 11px;
+                            y: (parent.height - self.height) / 2;
+                            colorize: #ffffff;
+                            source: cat.kind == "timeline" ? @image-url("../../assets/icons/clock.svg")
+                                  : cat.kind == "normal" ? @image-url("../../assets/icons/file-text.svg")
+                                  : cat.kind == "secret" ? @image-url("../../assets/icons/lock.svg")
+                                  : @image-url("../../assets/icons/check-square.svg");
+                        }
+
+                        Text {
+                            text: cat.short-name;
+                            color: #ffffff;
+                            font-size: 10px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+
+                        if cat.pending-count > 0: Rectangle {
+                            width: 14px;
+                            height: 14px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: 7px;
+                            background: #ffffffe6;
+                            Text {
+                                text: cat.pending-count;
+                                color: #1e293b;
+                                font-size: 8.5px;
+                                font-weight: 800;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    tab-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        pointer-event(ev) => {
+                            if (ev.button == PointerEventButton.right && ev.kind == PointerEventKind.up) {
+                                Bridge.open-tab-drawer(idx);
+                            } else if (ev.button == PointerEventButton.left) {
+                                if (ev.kind == PointerEventKind.down) {
+                                    drag-index = idx;
+                                    over-index = idx;
+                                    is-dragging = false;
+                                    drag-start-y = self.mouse-y;
+                                } else if (ev.kind == PointerEventKind.up) {
+                                    if (is-dragging && over-index >= 0 && over-index != drag-index) {
+                                        Bridge.move-category(drag-index, over-index - drag-index);
+                                    } else {
+                                        Bridge.select-category(idx);
+                                    }
+                                    drag-index = -1;
+                                    over-index = -1;
+                                    is-dragging = false;
+                                }
+                            }
+                        }
+                        moved => {
+                            if (self.pressed && drag-index == idx) {
+                                if (!is-dragging && abs(self.mouse-y - drag-start-y) > 6px) {
+                                    is-dragging = true;
+                                }
+                                if (is-dragging) {
+                                    let delta-steps = Math.round((self.mouse-y - drag-start-y) / 34px);
+                                    let candidate = Math.max(0, Math.min(Bridge.categories.length - 1, drag-index + delta-steps));
+                                    over-index = candidate;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 新建分类 "+" 按钮
+            Rectangle {
+                height: 28px;
+                Rectangle {
+                    property <length> add-w: add-ta.has-hover ? 50px : 44px;
+                    animate add-w { duration: 150ms; }
+                    x: dock-left ? 0px : parent.width - self.width;
+                    width: add-w;
+                    height: 28px;
+                    background: add-ta.has-hover ? #ffffff : #f1f5f9e6;
+                    border-width: 1px;
+                    border-color: add-ta.has-hover ? #64748b : #94a3b8b3;
+                    border-top-left-radius: dock-left ? 0px : 8px;
+                    border-bottom-left-radius: dock-left ? 0px : 8px;
+                    border-top-right-radius: dock-left ? 8px : 0px;
+                    border-bottom-right-radius: dock-left ? 8px : 0px;
+
+                    Image {
+                        source: @image-url("../../assets/icons/plus.svg");
+                        width: 14px;
+                        height: 14px;
+                        colorize: add-ta.has-hover ? #1e293b : #64748b;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                    }
+
+                    add-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            Bridge.show-more-menu = false;
+                            Bridge.show-edit-tab-drawer = false;
+                            Bridge.show-new-cat-drawer = !Bridge.show-new-cat-drawer;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

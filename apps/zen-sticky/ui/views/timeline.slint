@@ -1,0 +1,344 @@
+import { Theme } from "../theme.slint";
+import { Bridge } from "../bridge.slint";
+
+export component TimelineView inherits Rectangle {
+    in-out property <bool> is-adding: false;
+    in-out property <string> new-text: "";
+    in-out property <string> picker-todo-id: "";
+
+    background: transparent;
+
+    Flickable {
+        width: parent.width;
+        height: parent.height;
+        content-height: col.preferred-height;
+
+        col := VerticalLayout {
+            padding: 10px;
+            spacing: 8px;
+            alignment: start;
+
+            // 周期筛选药丸栏 + 新增按钮
+            HorizontalLayout {
+                spacing: 4px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 4px;
+                    for p in [
+                        { key: "all", label: "全部" },
+                        { key: "day", label: "今日" },
+                        { key: "week", label: "本周" },
+                        { key: "month", label: "本月" },
+                    ]: Rectangle {
+                        height: 22px;
+                        width: plbl.preferred-width + 14px;
+                        border-radius: 11px;
+                        background: Bridge.timeline-period == p.key ? Theme.tab-accent : (pta.has-hover ? Theme.bg-hover : Theme.bg-subtle);
+
+                        plbl := Text {
+                            text: p.label;
+                            font-size: 10px;
+                            font-weight: Bridge.timeline-period == p.key ? 700 : 500;
+                            color: Bridge.timeline-period == p.key ? #ffffff : Theme.text-muted;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+
+                        pta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { Bridge.set-timeline-period(p.key); }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    width: 22px;
+                    height: 22px;
+                    border-radius: 11px;
+                    background: is-adding ? Theme.tab-accent : (add-ta.has-hover ? Theme.bg-hover : Theme.bg-subtle);
+                    Image {
+                        source: @image-url("../../assets/icons/plus.svg");
+                        width: 12px;
+                        height: 12px;
+                        x: 5px;
+                        y: 5px;
+                        colorize: is-adding ? #ffffff : Theme.text-muted;
+                    }
+                    add-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { is-adding = !is-adding; }
+                    }
+                }
+            }
+
+            // 来源分类筛选
+            if Bridge.todo-categories.length > 1: HorizontalLayout {
+                spacing: 4px;
+                alignment: start;
+
+                Rectangle {
+                    height: 20px;
+                    width: all-lbl.preferred-width + 12px;
+                    border-radius: 10px;
+                    background: Bridge.timeline-scope == "all" ? #8b5cf622 : Theme.bg-subtle;
+                    all-lbl := Text {
+                        text: "全部分类";
+                        font-size: 9.5px;
+                        color: Bridge.timeline-scope == "all" ? Theme.accent-violet : Theme.text-muted;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { Bridge.set-timeline-scope("all"); }
+                    }
+                }
+
+                for cat in Bridge.todo-categories: Rectangle {
+                    height: 20px;
+                    width: clbl.preferred-width + 12px;
+                    border-radius: 10px;
+                    background: Bridge.timeline-scope == cat.id ? #8b5cf622 : Theme.bg-subtle;
+                    clbl := Text {
+                        text: cat.name;
+                        font-size: 9.5px;
+                        color: Bridge.timeline-scope == cat.id ? Theme.accent-violet : Theme.text-muted;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { Bridge.set-timeline-scope(cat.id); }
+                    }
+                }
+            }
+
+            // 快速新增日程面板
+            if is-adding: Rectangle {
+                border-radius: 8px;
+                background: Theme.bg-card;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 6px;
+
+                    Rectangle {
+                        height: 26px;
+                        border-radius: 5px;
+                        background: Theme.bg-subtle;
+                        border-width: 1px;
+                        border-color: tl-inp.has-focus ? Theme.tab-accent : Theme.border-subtle;
+
+                        tl-inp := TextInput {
+                            x: 6px;
+                            width: parent.width - 12px;
+                            text <=> new-text;
+                            font-size: Theme.font-sm;
+                            color: Theme.text-main;
+                            vertical-alignment: center;
+                            accepted => {
+                                if (new-text != "") {
+                                    Bridge.add-timeline-item(new-text, "");
+                                    new-text = "";
+                                    is-adding = false;
+                                }
+                            }
+                        }
+
+                        if new-text == "" && !tl-inp.has-focus: Text {
+                            x: 6px;
+                            text: "输入日程内容，点下方预设直接添加...";
+                            color: Theme.text-light;
+                            font-size: 10px;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 4px;
+                        for pr in Bridge.timeline-presets: Rectangle {
+                            height: 20px;
+                            width: pr-lbl.preferred-width + 10px;
+                            border-radius: 5px;
+                            background: pr-ta.has-hover ? Theme.bg-hover : Theme.bg-subtle;
+                            pr-lbl := Text {
+                                text: pr.label;
+                                font-size: 9.5px;
+                                color: Theme.text-muted;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            pr-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    if (new-text != "") {
+                                        Bridge.add-timeline-item(new-text, pr.due-iso);
+                                        new-text = "";
+                                        is-adding = false;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 空状态
+            if Bridge.timeline-groups.length == 0: Text {
+                text: "当前筛选下没有日程";
+                color: Theme.text-light;
+                font-size: Theme.font-sm;
+                horizontal-alignment: center;
+            }
+
+            // 时间轴分组
+            for grp in Bridge.timeline-groups: VerticalLayout {
+                spacing: 6px;
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    Text {
+                        text: grp.title;
+                        color: Theme.text-muted;
+                        font-size: 10.5px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                    Rectangle {
+                        height: 15px;
+                        width: cnt-txt.preferred-width + 8px;
+                        border-radius: 7.5px;
+                        background: Theme.bg-subtle;
+                        cnt-txt := Text {
+                            text: grp.rows.length;
+                            color: Theme.text-muted;
+                            font-size: 9px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                for row in grp.rows: VerticalLayout {
+                    spacing: 4px;
+                    opacity: row.completed ? 0.58 : 1.0;
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+
+                        Rectangle {
+                            width: 14px;
+                            height: 14px;
+                            y: 2px;
+                            border-radius: 7px;
+                            border-width: 1.5px;
+                            border-color: row.completed ? Theme.accent-emerald : Theme.text-light;
+                            background: row.completed ? Theme.accent-emerald : #ffffff;
+
+                            if row.completed: Image {
+                                source: @image-url("../../assets/icons/check.svg");
+                                width: 8px;
+                                height: 8px;
+                                x: 3px;
+                                y: 3px;
+                                colorize: #ffffff;
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { Bridge.toggle-todo(row.id); }
+                            }
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 3px;
+                            Text {
+                                text: row.display-text;
+                                color: Theme.text-main;
+                                font-size: Theme.font-sm;
+                                wrap: word-wrap;
+                            }
+                            HorizontalLayout {
+                                spacing: 5px;
+                                alignment: start;
+
+                                if row.cat-name != "": Rectangle {
+                                    height: 16px;
+                                    width: cat-lbl.preferred-width + 10px;
+                                    border-radius: 4px;
+                                    background: Theme.bg-subtle;
+                                    cat-lbl := Text {
+                                        text: row.cat-name + " ▾";
+                                        color: Theme.text-muted;
+                                        font-size: 9px;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            picker-todo-id = picker-todo-id == row.id ? "" : row.id;
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    height: 16px;
+                                    width: due-lbl.preferred-width + 8px;
+                                    border-radius: 4px;
+                                    background: row.is-overdue ? #f43f5e1a : Theme.bg-subtle;
+                                    due-lbl := Text {
+                                        text: row.due-label;
+                                        color: row.is-overdue ? Theme.accent-rose : Theme.text-muted;
+                                        font-size: 9px;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { Bridge.open-time-picker(row.id, row.due-iso); }
+                                    }
+                                }
+                            }
+
+                            // 行内分类切换菜单
+                            if picker-todo-id == row.id && Bridge.todo-categories.length > 1: HorizontalLayout {
+                                spacing: 4px;
+                                for target in Bridge.todo-categories: Rectangle {
+                                    if target.id != row.cat-id: Rectangle {
+                                        height: 18px;
+                                        width: t-lbl.preferred-width + 10px;
+                                        border-radius: 4px;
+                                        background: #8b5cf61a;
+                                        t-lbl := Text {
+                                            text: "移到 " + target.name;
+                                            color: Theme.accent-violet;
+                                            font-size: 9px;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => {
+                                                Bridge.move-todo-to-category(row.id, target.id, target.name);
+                                                picker-todo-id = "";
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle { height: 1px; background: Theme.border-subtle; }
+                }
+            }
+        }
+    }
+}

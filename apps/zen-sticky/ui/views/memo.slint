@@ -1,0 +1,262 @@
+import { TextEdit } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Bridge } from "../bridge.slint";
+import { IconButton } from "../widgets/common.slint";
+
+export component MemoView inherits Rectangle {
+    in-out property <bool> is-preview: false;
+    in-out property <string> local-text: Bridge.memo-text;
+    property <int> seen-token: Bridge.memo-sync-token;
+
+    // 仅当外部状态主动替换（切换便签、撤销、导入）时同步编辑框内容，避免光标回跳
+    changed seen-token => {
+        local-text = Bridge.memo-text;
+    }
+
+    // 监听 Bridge.memo-sync-token 的变化
+    property <int> sync-watch: Bridge.memo-sync-token;
+    changed sync-watch => {
+        if (sync-watch != seen-token) {
+            seen-token = sync-watch;
+            local-text = Bridge.memo-text;
+        }
+    }
+
+    public function flush-if-dirty() {
+        Bridge.flush-memo(Bridge.active-cat-id, local-text);
+    }
+
+    background: transparent;
+
+    VerticalLayout {
+        // 顶部格式工具栏
+        Rectangle {
+            height: 30px;
+            background: Theme.bg-subtle;
+
+            Rectangle {
+                y: parent.height - 1px;
+                width: parent.width;
+                height: 1px;
+                background: Theme.border-subtle;
+            }
+
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 2px;
+                    y: 4px;
+                    height: 22px;
+
+                    IconButton {
+                        icon: @image-url("../../assets/icons/bold.svg");
+                        accessible-text: "粗体";
+                        clicked => {
+                            local-text = Bridge.apply-memo-format("bold", local-text, 0, 0);
+                            Bridge.update-memo(Bridge.active-cat-id, local-text);
+                        }
+                    }
+                    IconButton {
+                        icon: @image-url("../../assets/icons/italic.svg");
+                        accessible-text: "斜体";
+                        clicked => {
+                            local-text = Bridge.apply-memo-format("italic", local-text, 0, 0);
+                            Bridge.update-memo(Bridge.active-cat-id, local-text);
+                        }
+                    }
+                    IconButton {
+                        icon: @image-url("../../assets/icons/underline.svg");
+                        accessible-text: "下划线";
+                        clicked => {
+                            local-text = Bridge.apply-memo-format("underline", local-text, 0, 0);
+                            Bridge.update-memo(Bridge.active-cat-id, local-text);
+                        }
+                    }
+                    IconButton {
+                        icon: @image-url("../../assets/icons/strikethrough.svg");
+                        accessible-text: "删除线";
+                        clicked => {
+                            local-text = Bridge.apply-memo-format("strike", local-text, 0, 0);
+                            Bridge.update-memo(Bridge.active-cat-id, local-text);
+                        }
+                    }
+                    IconButton {
+                        icon: @image-url("../../assets/icons/heading.svg");
+                        accessible-text: "标题";
+                        clicked => {
+                            local-text = Bridge.apply-memo-format("heading", local-text, 0, 0);
+                            Bridge.update-memo(Bridge.active-cat-id, local-text);
+                        }
+                    }
+                    IconButton {
+                        icon: @image-url("../../assets/icons/list.svg");
+                        accessible-text: "无序列表";
+                        clicked => {
+                            local-text = Bridge.apply-memo-format("list", local-text, 0, 0);
+                            Bridge.update-memo(Bridge.active-cat-id, local-text);
+                        }
+                    }
+                    IconButton {
+                        icon: @image-url("../../assets/icons/quote.svg");
+                        accessible-text: "引用";
+                        clicked => {
+                            local-text = Bridge.apply-memo-format("quote", local-text, 0, 0);
+                            Bridge.update-memo(Bridge.active-cat-id, local-text);
+                        }
+                    }
+                    IconButton {
+                        icon: @image-url("../../assets/icons/code.svg");
+                        accessible-text: "代码块";
+                        clicked => {
+                            local-text = Bridge.apply-memo-format("code", local-text, 0, 0);
+                            Bridge.update-memo(Bridge.active-cat-id, local-text);
+                        }
+                    }
+                }
+
+                // 预览/编辑切换按钮
+                Rectangle {
+                    y: 4px;
+                    height: 22px;
+                    width: prev-row.preferred-width + 12px;
+                    border-radius: 5px;
+                    background: is-preview ? Theme.tab-accent : (prev-ta.has-hover ? Theme.bg-hover : transparent);
+
+                    prev-row := HorizontalLayout {
+                        x: 6px;
+                        spacing: 4px;
+                        Image {
+                            source: is-preview
+                                ? @image-url("../../assets/icons/edit-3.svg")
+                                : @image-url("../../assets/icons/eye.svg");
+                            width: 11px;
+                            height: 11px;
+                            y: 5.5px;
+                            colorize: is-preview ? #ffffff : Theme.text-muted;
+                        }
+                        Text {
+                            text: is-preview ? "编辑" : "预览";
+                            color: is-preview ? #ffffff : Theme.text-muted;
+                            font-size: 10px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    prev-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            if (!is-preview) {
+                                Bridge.flush-memo(Bridge.active-cat-id, local-text);
+                            }
+                            is-preview = !is-preview;
+                        }
+                    }
+                }
+            }
+        }
+
+        // 编辑区
+        if !is-preview: Rectangle {
+            vertical-stretch: 1;
+
+            editor := TextEdit {
+                x: 8px;
+                y: 6px;
+                width: parent.width - 16px;
+                height: parent.height - 12px;
+                text <=> local-text;
+                font-size: Theme.font-base;
+                wrap: word-wrap;
+
+                edited(txt) => {
+                    Bridge.update-memo(Bridge.active-cat-id, txt);
+                }
+
+                changed has-focus => {
+                    if (!self.has-focus) {
+                        Bridge.flush-memo(Bridge.active-cat-id, local-text);
+                    }
+                }
+            }
+        }
+
+        // 预览区（块级结构渲染）
+        if is-preview: Flickable {
+            vertical-stretch: 1;
+            content-height: prev-col.preferred-height;
+
+            prev-col := VerticalLayout {
+                padding: 12px;
+                spacing: 6px;
+                alignment: start;
+
+                for blk in Bridge.memo-blocks: Rectangle {
+                    background: transparent;
+
+                    if blk.kind == "hr": Rectangle {
+                        height: 1px;
+                        background: Theme.border-color;
+                    }
+
+                    if blk.kind == "quote": Rectangle {
+                        border-radius: 4px;
+                        background: Theme.bg-subtle;
+                        Rectangle {
+                            x: 0;
+                            width: 3px;
+                            height: parent.height;
+                            background: Theme.tab-accent;
+                        }
+                        Text {
+                            x: 10px;
+                            width: parent.width - 14px;
+                            text: blk.text;
+                            color: Theme.text-muted;
+                            font-size: 11.5px;
+                            font-italic: true;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    if blk.kind == "h1" || blk.kind == "h2" || blk.kind == "h3": Text {
+                        text: blk.text;
+                        color: Theme.text-main;
+                        font-size: blk.kind == "h1" ? 15px : (blk.kind == "h2" ? 13.5px : 12.5px);
+                        font-weight: 700;
+                        wrap: word-wrap;
+                    }
+
+                    if blk.kind == "ul" || blk.kind == "ol": HorizontalLayout {
+                        spacing: 6px;
+                        padding-left: 4px;
+                        alignment: start;
+                        Text {
+                            text: blk.prefix;
+                            color: Theme.tab-accent;
+                            font-size: Theme.font-base;
+                            font-weight: 700;
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: blk.text;
+                            color: Theme.text-main;
+                            font-size: Theme.font-base;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    if blk.kind == "text": Text {
+                        text: blk.text;
+                        color: Theme.text-main;
+                        font-size: Theme.font-base;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
+}

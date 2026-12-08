@@ -1,0 +1,620 @@
+import { Theme } from "../theme.slint";
+import { TodoVm } from "../types.slint";
+import { Bridge } from "../bridge.slint";
+
+export component TodoView inherits Rectangle {
+    in-out property <string> new-todo-text: "";
+    in-out property <string> edit-buffer: "";
+    in-out property <string> subtask-edit-buffer: "";
+
+    property <int> drag-index: -1;
+    property <int> over-index: -1;
+    property <bool> is-dragging: false;
+    property <length> drag-start-y: 0px;
+
+    background: transparent;
+
+    public function focus-new-input() {
+        new-input.focus();
+    }
+
+    Flickable {
+        width: parent.width;
+        height: parent.height;
+        content-height: content-col.preferred-height;
+
+        content-col := VerticalLayout {
+            padding: 10px;
+            spacing: 8px;
+            alignment: start;
+
+            // 顶部快速新增输入框
+            Rectangle {
+                height: 30px;
+                border-radius: 6px;
+                background: new-input.has-focus ? Theme.bg-card : Theme.bg-subtle;
+                border-width: 1px;
+                border-color: new-input.has-focus ? Theme.tab-accent : Theme.border-subtle;
+
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 6px;
+
+                    Text {
+                        text: "+";
+                        color: Theme.text-light;
+                        font-size: 13px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+
+                    new-input := TextInput {
+                        text <=> new-todo-text;
+                        font-size: Theme.font-sm;
+                        color: Theme.text-main;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        accessible-label: "输入新待办并回车";
+
+                        accepted => {
+                            let trimmed = new-todo-text;
+                            if (trimmed != "") {
+                                Bridge.add-todo(trimmed);
+                                new-todo-text = "";
+                            }
+                        }
+                    }
+                }
+
+                if new-todo-text == "" && !new-input.has-focus: Text {
+                    x: 24px;
+                    text: "输入新待办并回车...";
+                    color: Theme.text-light;
+                    font-size: Theme.font-sm;
+                    vertical-alignment: center;
+                }
+            }
+
+            // 未完成待办列表
+            for item[idx] in Bridge.active-todos: Rectangle {
+                background: transparent;
+                opacity: (is-dragging && drag-index == idx) ? 0.45 : 1.0;
+
+                // 拖拽指示线
+                if is-dragging && over-index == idx && drag-index != idx: Rectangle {
+                    y: 0px;
+                    width: parent.width;
+                    height: 2px;
+                    background: Theme.tab-accent;
+                }
+
+                // 置顶左紫边
+                if item.is-pinned: Rectangle {
+                    x: 0;
+                    y: 2px;
+                    width: 2px;
+                    height: parent.height - 6px;
+                    background: Theme.accent-violet;
+                    border-radius: 1px;
+                }
+
+                VerticalLayout {
+                    padding-left: item.is-pinned ? 6px : 0px;
+                    padding-bottom: 6px;
+                    spacing: 4px;
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+
+                        // 拖拽手柄
+                        Rectangle {
+                            width: 12px;
+                            height: 18px;
+                            opacity: handle-ta.has-hover ? 1.0 : 0.35;
+
+                            Image {
+                                source: @image-url("../../assets/icons/grip-vertical.svg");
+                                width: 10px;
+                                height: 10px;
+                                colorize: Theme.text-light;
+                                x: 1px;
+                                y: 4px;
+                            }
+
+                            handle-ta := TouchArea {
+                                mouse-cursor: grab;
+                                pointer-event(ev) => {
+                                    if (ev.button == PointerEventButton.left) {
+                                        if (ev.kind == PointerEventKind.down) {
+                                            drag-index = idx;
+                                            over-index = idx;
+                                            is-dragging = false;
+                                            drag-start-y = self.mouse-y;
+                                        } else if (ev.kind == PointerEventKind.up) {
+                                            if (is-dragging && over-index >= 0 && over-index != drag-index) {
+                                                Bridge.reorder-todo(item.id, Bridge.active-todos[over-index].id);
+                                            }
+                                            drag-index = -1;
+                                            over-index = -1;
+                                            is-dragging = false;
+                                        }
+                                    }
+                                }
+                                moved => {
+                                    if (self.pressed && drag-index == idx) {
+                                        if (!is-dragging && abs(self.mouse-y - drag-start-y) > 4px) {
+                                            is-dragging = true;
+                                        }
+                                        if (is-dragging) {
+                                            let steps = Math.round((self.mouse-y - drag-start-y) / 42px);
+                                            over-index = Math.max(0, Math.min(Bridge.active-todos.length - 1, drag-index + steps));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 圆形勾选框
+                        Rectangle {
+                            width: 15px;
+                            height: 15px;
+                            y: 2px;
+                            border-radius: 7.5px;
+                            border-width: 1.5px;
+                            border-color: check-ta.has-hover ? Theme.accent-violet : Theme.text-light;
+                            background: #ffffff;
+                            accessible-role: checkbox;
+                            accessible-checked: item.completed;
+                            accessible-label: item.display-text;
+
+                            check-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { Bridge.toggle-todo(item.id); }
+                            }
+                        }
+
+                        // 内容与元信息列
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+
+                            if Bridge.editing-todo-id == item.id: Rectangle {
+                                height: 22px;
+                                border-radius: 4px;
+                                background: Theme.bg-card;
+                                border-width: 1px;
+                                border-color: Theme.tab-accent;
+
+                                edit-input := TextInput {
+                                    x: 4px;
+                                    width: parent.width - 8px;
+                                    text <=> edit-buffer;
+                                    font-size: Theme.font-sm;
+                                    color: Theme.text-main;
+                                    vertical-alignment: center;
+
+                                    init => { self.focus(); }
+
+                                    accepted => {
+                                        Bridge.update-todo-text(item.id, edit-buffer);
+                                        Bridge.editing-todo-id = "";
+                                    }
+
+                                    changed has-focus => {
+                                        if (!self.has-focus && Bridge.editing-todo-id == item.id) {
+                                            Bridge.update-todo-text(item.id, edit-buffer);
+                                            Bridge.editing-todo-id = "";
+                                        }
+                                    }
+                                }
+                            }
+
+                            if Bridge.editing-todo-id != item.id: Rectangle {
+                                min-height: 18px;
+                                Text {
+                                    width: parent.width;
+                                    text: item.display-text;
+                                    color: item.is-wavy ? Theme.accent-rose : Theme.text-main;
+                                    font-size: Theme.font-sm;
+                                    font-weight: item.is-bold ? 700 : 400;
+                                    font-italic: item.is-italic;
+                                    wrap: word-wrap;
+                                }
+                                TouchArea {
+                                    mouse-cursor: text;
+                                    clicked => {
+                                        Bridge.editing-subtask-id = "";
+                                        edit-buffer = item.text;
+                                        Bridge.editing-todo-id = item.id;
+                                    }
+                                }
+                            }
+
+                            // 元信息操作行
+                            HorizontalLayout {
+                                spacing: 5px;
+                                alignment: start;
+
+                                // 截止时间 / 设置时间 chip
+                                Rectangle {
+                                    height: 16px;
+                                    width: due-row.preferred-width + 8px;
+                                    border-radius: 4px;
+                                    background: item.is-overdue ? #f43f5e1a : Theme.bg-subtle;
+
+                                    due-row := HorizontalLayout {
+                                        x: 4px;
+                                        spacing: 3px;
+                                        Image {
+                                            source: @image-url("../../assets/icons/clock.svg");
+                                            width: 9px;
+                                            height: 9px;
+                                            y: 3.5px;
+                                            colorize: item.is-overdue ? Theme.accent-rose : Theme.text-muted;
+                                        }
+                                        Text {
+                                            text: item.due-iso != "" ? item.due-label : "设置时间";
+                                            color: item.is-overdue ? Theme.accent-rose : Theme.text-muted;
+                                            font-size: 9.5px;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { Bridge.open-time-picker(item.id, item.due-iso); }
+                                    }
+                                }
+
+                                // 子任务进度
+                                if item.subtasks-total > 0: Rectangle {
+                                    height: 16px;
+                                    width: st-row.preferred-width + 8px;
+                                    border-radius: 4px;
+                                    background: item.subtasks-done == item.subtasks-total ? #10b9811a : Theme.bg-subtle;
+
+                                    st-row := HorizontalLayout {
+                                        x: 4px;
+                                        spacing: 3px;
+                                        Image {
+                                            source: @image-url("../../assets/icons/list-tree.svg");
+                                            width: 9px;
+                                            height: 9px;
+                                            y: 3.5px;
+                                            colorize: item.subtasks-done == item.subtasks-total ? Theme.accent-emerald : Theme.text-muted;
+                                        }
+                                        Text {
+                                            text: item.subtasks-done + "/" + item.subtasks-total;
+                                            color: item.subtasks-done == item.subtasks-total ? Theme.accent-emerald : Theme.text-muted;
+                                            font-size: 9.5px;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { Bridge.toggle-subtasks-collapsed(item.id); }
+                                    }
+                                }
+
+                                // + 拆解
+                                if item.subtasks-total == 0: Rectangle {
+                                    height: 16px;
+                                    width: 38px;
+                                    border-radius: 4px;
+                                    background: dis-ta.has-hover ? Theme.bg-hover : transparent;
+                                    Text {
+                                        text: "+ 拆解";
+                                        color: Theme.text-light;
+                                        font-size: 9.5px;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    dis-ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { Bridge.add-subtask(item.id); }
+                                    }
+                                }
+
+                                // 置顶
+                                Rectangle {
+                                    width: 16px;
+                                    height: 16px;
+                                    border-radius: 4px;
+                                    background: item.is-pinned ? #8b5cf61a : (pin-ta.has-hover ? Theme.bg-hover : transparent);
+                                    Image {
+                                        source: @image-url("../../assets/icons/pin.svg");
+                                        width: 9px;
+                                        height: 9px;
+                                        x: 3.5px;
+                                        y: 3.5px;
+                                        colorize: item.is-pinned ? Theme.accent-violet : Theme.text-light;
+                                    }
+                                    pin-ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { Bridge.toggle-todo-pin(item.id); }
+                                    }
+                                }
+
+                                // 删除
+                                Rectangle {
+                                    width: 16px;
+                                    height: 16px;
+                                    border-radius: 4px;
+                                    background: del-ta.has-hover ? #f43f5e1a : transparent;
+                                    Image {
+                                        source: @image-url("../../assets/icons/x.svg");
+                                        width: 10px;
+                                        height: 10px;
+                                        x: 3px;
+                                        y: 3px;
+                                        colorize: del-ta.has-hover ? Theme.accent-rose : Theme.text-light;
+                                    }
+                                    del-ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { Bridge.delete-todo(item.id); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 子任务折叠区
+                    if item.subtasks-total > 0 && !item.subtasks-collapsed: VerticalLayout {
+                        padding-left: 30px;
+                        spacing: 4px;
+
+                        for st in item.subtasks: HorizontalLayout {
+                            spacing: 6px;
+                            alignment: start;
+
+                            Rectangle {
+                                width: 12px;
+                                height: 12px;
+                                y: 2px;
+                                border-radius: 6px;
+                                border-width: 1.2px;
+                                border-color: st.completed ? Theme.accent-emerald : Theme.text-light;
+                                background: st.completed ? Theme.accent-emerald : #ffffff;
+
+                                if st.completed: Image {
+                                    source: @image-url("../../assets/icons/check.svg");
+                                    width: 7px;
+                                    height: 7px;
+                                    x: 2.5px;
+                                    y: 2.5px;
+                                    colorize: #ffffff;
+                                }
+
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { Bridge.toggle-subtask(item.id, st.id); }
+                                }
+                            }
+
+                            if Bridge.editing-subtask-id == st.id: Rectangle {
+                                horizontal-stretch: 1;
+                                height: 20px;
+                                border-radius: 4px;
+                                background: Theme.bg-card;
+                                border-width: 1px;
+                                border-color: Theme.tab-accent;
+
+                                TextInput {
+                                    x: 4px;
+                                    width: parent.width - 8px;
+                                    text <=> subtask-edit-buffer;
+                                    font-size: 10.5px;
+                                    color: Theme.text-main;
+                                    vertical-alignment: center;
+                                    init => { self.focus(); }
+                                    accepted => {
+                                        Bridge.update-subtask-text(item.id, st.id, subtask-edit-buffer);
+                                        Bridge.editing-subtask-id = "";
+                                    }
+                                    changed has-focus => {
+                                        if (!self.has-focus && Bridge.editing-subtask-id == st.id) {
+                                            Bridge.update-subtask-text(item.id, st.id, subtask-edit-buffer);
+                                            Bridge.editing-subtask-id = "";
+                                        }
+                                    }
+                                }
+                            }
+
+                            if Bridge.editing-subtask-id != st.id: Rectangle {
+                                horizontal-stretch: 1;
+                                min-height: 16px;
+                                Text {
+                                    width: parent.width;
+                                    text: st.display-text;
+                                    color: st.completed ? Theme.text-light : Theme.text-muted;
+                                    font-size: 10.5px;
+                                    wrap: word-wrap;
+                                }
+                                TouchArea {
+                                    mouse-cursor: text;
+                                    clicked => {
+                                        Bridge.editing-todo-id = "";
+                                        subtask-edit-buffer = st.text;
+                                        Bridge.editing-subtask-id = st.id;
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                width: 14px;
+                                height: 14px;
+                                border-radius: 3px;
+                                background: st-del-ta.has-hover ? #f43f5e1a : transparent;
+                                Image {
+                                    source: @image-url("../../assets/icons/x.svg");
+                                    width: 8px;
+                                    height: 8px;
+                                    x: 3px;
+                                    y: 3px;
+                                    colorize: st-del-ta.has-hover ? Theme.accent-rose : Theme.text-light;
+                                }
+                                st-del-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { Bridge.delete-subtask(item.id, st.id); }
+                                }
+                            }
+                        }
+
+                        // + 添加子任务
+                        Rectangle {
+                            height: 18px;
+                            width: 74px;
+                            border-radius: 4px;
+                            background: add-st-ta.has-hover ? Theme.bg-hover : transparent;
+                            Text {
+                                text: "+ 添加子任务";
+                                color: Theme.text-light;
+                                font-size: 9.5px;
+                                vertical-alignment: center;
+                            }
+                            add-st-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { Bridge.add-subtask(item.id); }
+                            }
+                        }
+                    }
+
+                    // 底分割线
+                    Rectangle {
+                        height: 1px;
+                        background: Theme.border-subtle;
+                    }
+                }
+            }
+
+            // 已完成手风琴折叠区
+            if Bridge.completed-todos.length > 0: VerticalLayout {
+                spacing: 6px;
+                padding-top: 4px;
+
+                Rectangle {
+                    height: 24px;
+                    border-radius: 5px;
+                    background: comp-hdr-ta.has-hover ? Theme.bg-hover : transparent;
+
+                    HorizontalLayout {
+                        padding-left: 4px;
+                        padding-right: 4px;
+                        alignment: space-between;
+
+                        HorizontalLayout {
+                            spacing: 4px;
+                            Image {
+                                source: Bridge.is-completed-collapsed
+                                    ? @image-url("../../assets/icons/chevron-right.svg")
+                                    : @image-url("../../assets/icons/chevron-down.svg");
+                                width: 11px;
+                                height: 11px;
+                                y: 6.5px;
+                                colorize: Theme.text-muted;
+                            }
+                            Text {
+                                text: "已完成 (" + Bridge.completed-todos.length + ")";
+                                color: Theme.text-muted;
+                                font-size: 10.5px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        Rectangle {
+                            width: 34px;
+                            height: 18px;
+                            y: 3px;
+                            border-radius: 4px;
+                            background: clr-ta.has-hover ? #f43f5e1a : transparent;
+                            Text {
+                                text: "清空";
+                                color: clr-ta.has-hover ? Theme.accent-rose : Theme.text-light;
+                                font-size: 10px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            clr-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { Bridge.clear-completed(); }
+                            }
+                        }
+                    }
+
+                    comp-hdr-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { Bridge.toggle-completed-collapsed(); }
+                    }
+                }
+
+                if !Bridge.is-completed-collapsed: VerticalLayout {
+                    spacing: 6px;
+                    for item in Bridge.completed-todos: HorizontalLayout {
+                        spacing: 8px;
+                        padding-left: 4px;
+                        opacity: 0.65;
+
+                        Rectangle {
+                            width: 15px;
+                            height: 15px;
+                            y: 2px;
+                            border-radius: 7.5px;
+                            background: Theme.accent-emerald;
+                            Image {
+                                source: @image-url("../../assets/icons/check.svg");
+                                width: 9px;
+                                height: 9px;
+                                x: 3px;
+                                y: 3px;
+                                colorize: #ffffff;
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { Bridge.toggle-todo(item.id); }
+                            }
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            Text {
+                                text: item.display-text;
+                                color: Theme.text-muted;
+                                font-size: Theme.font-sm;
+                                wrap: word-wrap;
+                            }
+                            if item.due-iso != "": Text {
+                                text: item.due-label;
+                                color: item.is-overdue ? Theme.accent-rose : Theme.text-light;
+                                font-size: 9.5px;
+                            }
+                        }
+
+                        Rectangle {
+                            width: 16px;
+                            height: 16px;
+                            border-radius: 4px;
+                            background: cdel-ta.has-hover ? #f43f5e1a : transparent;
+                            Image {
+                                source: @image-url("../../assets/icons/x.svg");
+                                width: 10px;
+                                height: 10px;
+                                x: 3px;
+                                y: 3px;
+                                colorize: cdel-ta.has-hover ? Theme.accent-rose : Theme.text-light;
+                            }
+                            cdel-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { Bridge.delete-todo(item.id); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

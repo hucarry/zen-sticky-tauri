@@ -2,51 +2,17 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/native-slint]
   pull_request:
 
-# 同一分支上新的推送取消仍在跑的旧任务
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  frontend:
-    name: 前端（lint / 类型 / 测试 / 构建）
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: npm
-
-      - run: npm ci
-
-      - name: Prettier
-        run: npx prettier --check "src/**/*.{ts,vue}"
-
-      - name: ESLint
-        run: npx eslint .
-
-      - name: 类型检查
-        run: npx vue-tsc --noEmit
-
-      - name: 单元测试
-        run: npm test
-
-      - name: 构建
-        run: npx vite build
-
   rust:
-    name: 后端（fmt / clippy / 测试）
-    # 用 windows：tauri 在 Linux 上要额外装 webkit2gtk 等系统依赖，
-    # 而这个应用本来就以 Windows 为目标平台。
+    name: Rust 原生工作区检查 (fmt / clippy / test)
     runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: src-tauri
     steps:
       - uses: actions/checkout@v4
 
@@ -55,14 +21,12 @@ jobs:
           components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
 
       - name: 格式检查
-        run: cargo fmt --check
+        run: cargo fmt --all -- --check
 
       - name: Clippy（警告即失败）
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets -- -D warnings
 
-      - name: 单元测试
-        run: cargo test
+      - name: 全工作区单元测试
+        run: cargo test --workspace

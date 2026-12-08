@@ -1,0 +1,170 @@
+import { Theme } from "theme.slint";
+import { Bridge } from "bridge.slint";
+import { ToastOverlay } from "widgets/common.slint";
+import { SidebarTabs } from "views/sidebar.slint";
+import { HeaderBar } from "views/header.slint";
+import { FooterBar } from "views/footer.slint";
+import { TodoView } from "views/todo.slint";
+import { TimelineView } from "views/timeline.slint";
+import { MemoView } from "views/memo.slint";
+import { SecretView } from "views/secret.slint";
+import { TimePickerModal } from "views/time-picker.slint";
+import {
+    NewCategoryDrawer,
+    EditTabDrawer,
+    MoreMenu,
+    ConfirmModal,
+    ExportModal,
+    AboutModal,
+} from "views/overlays.slint";
+
+export { Theme, Bridge }
+
+export component MainWindow inherits Window {
+    title: "Zen Sticky";
+    preferred-width: 328px;
+    preferred-height: 440px;
+    min-width: 50px;
+    min-height: 200px;
+    no-frame: true;
+    background: transparent;
+    always-on-top: Bridge.is-pinned;
+    default-font-family: Theme.font-family;
+
+    public function flush-active-editors() {
+        memo-view.flush-if-dirty();
+        secret-view.flush-if-unlocked();
+    }
+
+    FocusScope {
+        width: parent.width;
+        height: parent.height;
+
+        key-pressed(ev) => {
+            if (ev.text == Key.Escape) {
+                Bridge.close-all-overlays();
+                Bridge.editing-todo-id = "";
+                Bridge.editing-subtask-id = "";
+                return accept;
+            }
+            if (ev.modifiers.control && !ev.modifiers.shift && (ev.text == "z" || ev.text == "Z")) {
+                Bridge.undo();
+                return accept;
+            }
+            reject
+        }
+
+        Rectangle {
+            width: parent.width;
+            height: parent.height;
+            background: transparent;
+
+            // 鼠标进入/离开监测（用于贴边自动收起/展开）
+            TouchArea {
+                pointer-event(ev) => {
+                    if (ev.kind == PointerEventKind.up) {
+                        Bridge.pointer-released();
+                    }
+                }
+                changed has-hover => {
+                    if (self.has-hover) {
+                        Bridge.pointer-entered();
+                    } else {
+                        Bridge.pointer-exited();
+                    }
+                }
+            }
+
+            // 边缘 4px 缩放热区
+            TouchArea { x: 0; y: 4px; width: 4px; height: parent.height - 8px; mouse-cursor: ew-resize; pointer-event(ev) => { if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) { Bridge.start-resize("w"); } } }
+            TouchArea { x: parent.width - 4px; y: 4px; width: 4px; height: parent.height - 8px; mouse-cursor: ew-resize; pointer-event(ev) => { if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) { Bridge.start-resize("e"); } } }
+            TouchArea { x: 4px; y: 0; width: parent.width - 8px; height: 4px; mouse-cursor: ns-resize; pointer-event(ev) => { if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) { Bridge.start-resize("n"); } } }
+            TouchArea { x: 4px; y: parent.height - 4px; width: parent.width - 8px; height: 4px; mouse-cursor: ns-resize; pointer-event(ev) => { if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) { Bridge.start-resize("s"); } } }
+            TouchArea { x: parent.width - 6px; y: parent.height - 6px; width: 6px; height: 6px; mouse-cursor: nwse-resize; pointer-event(ev) => { if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) { Bridge.start-resize("se"); } } }
+
+            property <bool> dock-left: Bridge.dock-side == "left";
+            property <bool> hide-card: dock-left && Bridge.is-collapsed;
+
+            HorizontalLayout {
+                padding-top: 4px;
+                padding-bottom: 4px;
+                padding-left: dock-left ? 0px : 4px;
+                padding-right: Bridge.dock-side == "right" ? 0px : 4px;
+
+                if !dock-left: SidebarTabs { dock-left: false; }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                    visible: !hide-card;
+                    max-width: hide-card ? 0px : 10000px;
+                    border-radius: Theme.radius-card;
+                    background: Theme.bg-app;
+                    border-width: 1px;
+                    border-color: Theme.border-color;
+                    drop-shadow-blur: 14px;
+                    drop-shadow-color: #0000001a;
+                    drop-shadow-offset-x: dock-left ? 2px : -2px;
+                    drop-shadow-offset-y: 4px;
+                    clip: true;
+
+                    VerticalLayout {
+                        HeaderBar {}
+
+                        Rectangle {
+                            vertical-stretch: 1;
+                            clip: true;
+
+                            todo-view := TodoView { visible: Bridge.active-cat-kind == "todo"; }
+                            TimelineView { visible: Bridge.active-cat-kind == "timeline"; }
+                            memo-view := MemoView { visible: Bridge.active-cat-kind == "normal"; }
+                            secret-view := SecretView { visible: Bridge.active-cat-kind == "secret"; }
+                        }
+
+                        FooterBar {
+                            trigger-inline-format(kind) => {
+                                if (Bridge.active-cat-kind == "todo") {
+                                    if (Bridge.editing-todo-id != "") {
+                                        todo-view.edit-buffer = Bridge.apply-inline-format(kind, todo-view.edit-buffer, 0, 0);
+                                    } else {
+                                        todo-view.new-todo-text = Bridge.apply-inline-format(kind, todo-view.new-todo-text, 0, 0);
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 抽屉、菜单与弹窗浮层
+                    if Bridge.show-time-picker: TimePickerModal {}
+                    if Bridge.show-new-cat-drawer: NewCategoryDrawer {}
+                    if Bridge.show-edit-tab-drawer: EditTabDrawer {}
+                    if Bridge.show-more-menu: MoreMenu {}
+                    if Bridge.show-delete-confirm: ConfirmModal {
+                        title: "🗑️ 删除便签「" + Bridge.active-cat-name + "」？";
+                        desc: "此分类下的所有内容将被移除，可按 Ctrl+Z 撤销恢复。";
+                        confirm-label: "确认删除";
+                        cancel => { Bridge.show-delete-confirm = false; }
+                        confirm => { Bridge.confirm-delete-category(); }
+                    }
+                    if Bridge.show-export-confirm: ExportModal {}
+                    if Bridge.show-reset-confirm: ConfirmModal {
+                        title: "♻️ 重置为初始数据？";
+                        desc: "当前所有便签内容会被替换成示例数据，包括私密备忘录的密文。可按 Ctrl+Z 撤销恢复。";
+                        confirm-label: "确认重置";
+                        cancel => { Bridge.show-reset-confirm = false; }
+                        confirm => { Bridge.confirm-reset-seed(); }
+                    }
+                    if Bridge.show-about-modal: AboutModal {}
+
+                    ToastOverlay {
+                        x: 12px;
+                        y: parent.height - self.height - 32px;
+                        width: parent.width - 24px;
+                        toasts: Bridge.toasts;
+                    }
+                }
+
+                if dock-left: SidebarTabs { dock-left: true; }
+            }
+        }
+    }
+}

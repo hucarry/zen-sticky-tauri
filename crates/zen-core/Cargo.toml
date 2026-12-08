@@ -1,0 +1,16 @@
+[package]
+name = "zen-core"
+version = "0.1.0"
+edition = "2021"
+description = "Core business logic, crypto, storage, and markup engine for Zen Sticky"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+chrono = { version = "0.4", features = ["serde"] }
+dirs = "6.0"
+uuid = { version = "1.10", features = ["v4", "fast-rng"] }
+base64 = "0.22"
+argon2 = "0.5"
+chacha20poly1305 = "0.10"
+zeroize = { version = "1.8", features = ["derive"] }

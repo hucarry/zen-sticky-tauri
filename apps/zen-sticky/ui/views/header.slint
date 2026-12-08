@@ -1,0 +1,125 @@
+import { Theme } from "../theme.slint";
+import { Bridge } from "../bridge.slint";
+import { IconButton } from "../widgets/common.slint";
+
+export component HeaderBar inherits Rectangle {
+    height: 36px;
+    background: transparent;
+
+    // 底部细分割线
+    Rectangle {
+        y: parent.height - 1px;
+        width: parent.width;
+        height: 1px;
+        background: Theme.border-subtle;
+    }
+
+    // 空白区域拖动窗口
+    TouchArea {
+        pointer-event(ev) => {
+            if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) {
+                Bridge.start-drag();
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 8px;
+        spacing: 6px;
+
+        // 左侧标题 + 类型药丸
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            spacing: 6px;
+            alignment: start;
+
+            Text {
+                text: Bridge.active-cat-name;
+                color: Theme.text-main;
+                font-size: 12px;
+                font-weight: 700;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                height: 16px;
+                width: badge-txt.preferred-width + 10px;
+                border-radius: 4px;
+                background: Bridge.active-cat-kind == "secret" ? #f43f5e1f
+                          : Bridge.active-cat-kind == "timeline" ? #3b82f61f
+                          : Bridge.active-cat-kind == "normal" ? #10b9811f
+                          : #8b5cf61f;
+
+                badge-txt := Text {
+                    text: Bridge.active-cat-kind == "secret" ? "私密"
+                        : Bridge.active-cat-kind == "timeline" ? "时间轴"
+                        : Bridge.active-cat-kind == "normal" ? "记事"
+                        : "待办";
+                    color: Bridge.active-cat-kind == "secret" ? #f43f5e
+                         : Bridge.active-cat-kind == "timeline" ? #3b82f6
+                         : Bridge.active-cat-kind == "normal" ? #10b981
+                         : #8b5cf6;
+                    font-size: 9px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        // 右侧操作按钮栏
+        HorizontalLayout {
+            spacing: 2px;
+            alignment: end;
+            y: (parent.height - 22px) / 2;
+            height: 22px;
+
+            if Bridge.active-cat-kind == "secret" && Bridge.secret-is-unlocked: IconButton {
+                icon: @image-url("../../assets/icons/lock.svg");
+                icon-color: Theme.accent-rose;
+                accessible-text: "立即锁定私密便签";
+                clicked => { Bridge.lock-secret(); }
+            }
+
+            IconButton {
+                icon: @image-url("../../assets/icons/more-horizontal.svg");
+                icon-size: 12px;
+                accessible-text: "更多操作菜单";
+                clicked => {
+                    Bridge.show-new-cat-drawer = false;
+                    Bridge.show-edit-tab-drawer = false;
+                    Bridge.show-more-menu = !Bridge.show-more-menu;
+                }
+            }
+
+            IconButton {
+                icon: @image-url("../../assets/icons/contrast.svg");
+                accessible-text: "切换主题";
+                clicked => { Bridge.next-theme(); }
+            }
+
+            IconButton {
+                icon: @image-url("../../assets/icons/pin.svg");
+                active: Bridge.is-pinned;
+                accessible-text: Bridge.is-pinned ? "取消固定置顶" : "固定置顶";
+                clicked => { Bridge.toggle-pin(); }
+            }
+
+            IconButton {
+                icon: @image-url("../../assets/icons/minus.svg");
+                accessible-text: "最小化";
+                clicked => { Bridge.minimize-window(); }
+            }
+
+            IconButton {
+                icon: @image-url("../../assets/icons/x.svg");
+                hover-bg: #f43f5e24;
+                accessible-text: "隐藏到托盘";
+                clicked => { Bridge.close-window(); }
+            }
+        }
+    }
+}

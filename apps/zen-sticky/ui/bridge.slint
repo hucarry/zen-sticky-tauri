@@ -1,0 +1,166 @@
+import {
+    CategoryVm,
+    TodoVm,
+    TimelineGroupVm,
+    PaletteVm,
+    PresetVm,
+    DayCellVm,
+    ToastVm,
+    MemoBlockVm,
+} from "types.slint";
+
+export global Bridge {
+    // —— 应用顶层状态 ——
+    in-out property <[CategoryVm]> categories: [];
+    in-out property <int> active-index: 0;
+    in-out property <string> active-cat-id: "";
+    in-out property <string> active-cat-kind: "todo";
+    in-out property <string> active-cat-name: "工作待办";
+    in-out property <int> active-cat-theme: 4;
+    in-out property <bool> is-pinned: false;
+    in-out property <bool> auto-hide-enabled: true;
+
+    // —— 停靠状态 ——
+    in-out property <string> dock-side: "none"; // "none" | "left" | "right"
+    in-out property <bool> is-collapsed: false;
+
+    // —— 底栏与统计 ——
+    in-out property <string> footer-stats: "Zen Sticky";
+    in-out property <bool> has-active-selection: false;
+
+    // —— 待办视图 ——
+    in-out property <[TodoVm]> active-todos: [];
+    in-out property <[TodoVm]> completed-todos: [];
+    in-out property <bool> is-completed-collapsed: false;
+    in-out property <string> editing-todo-id: "";
+    in-out property <string> editing-subtask-id: "";
+
+    // —— 时间轴视图 ——
+    in-out property <[TimelineGroupVm]> timeline-groups: [];
+    in-out property <string> timeline-period: "all";
+    in-out property <string> timeline-scope: "all";
+    in-out property <[PresetVm]> timeline-presets: [];
+    in-out property <[CategoryVm]> todo-categories: [];
+
+    // —— 备忘视图 ——
+    in-out property <string> memo-text: "";
+    in-out property <int> memo-sync-token: 0;
+    in-out property <[MemoBlockVm]> memo-blocks: [];
+
+    // —— 私密视图 ——
+    in-out property <bool> secret-has-pin: false;
+    in-out property <bool> secret-is-unlocked: false;
+    in-out property <string> secret-text: "";
+    in-out property <int> secret-sync-token: 0;
+    in-out property <string> secret-error: "";
+
+    // —— 调色板、弹窗与抽屉 ——
+    in-out property <[PaletteVm]> palettes: [];
+    in-out property <bool> is-timeline-hidden: false;
+    in-out property <bool> is-secret-hidden: false;
+    in-out property <bool> has-sealed-secret: false;
+
+    in-out property <bool> show-new-cat-drawer: false;
+    in-out property <bool> show-edit-tab-drawer: false;
+    in-out property <int> editing-tab-index: 0;
+    in-out property <string> editing-tab-name: "";
+    in-out property <int> editing-tab-theme: 0;
+    in-out property <string> editing-tab-kind: "todo";
+
+    in-out property <bool> show-more-menu: false;
+    in-out property <bool> show-delete-confirm: false;
+    in-out property <bool> show-export-confirm: false;
+    in-out property <bool> include-secrets-in-export: false;
+    in-out property <bool> show-reset-confirm: false;
+    in-out property <bool> show-about-modal: false;
+
+    // —— 时间选择器 ——
+    in-out property <bool> show-time-picker: false;
+    in-out property <string> picker-todo-id: "";
+    in-out property <int> picker-year: 2026;
+    in-out property <int> picker-month: 12;
+    in-out property <string> picker-selected-date: "";
+    in-out property <string> picker-selected-time: "18:00";
+    in-out property <[PresetVm]> picker-presets: [];
+    in-out property <[DayCellVm]> month-grid: [];
+
+    // —— Toast ——
+    in-out property <[ToastVm]> toasts: [];
+
+    // —— 窗口与系统回调 ——
+    callback start-drag();
+    callback start-resize(string /* edge: n,s,e,w,nw,ne,sw,se */);
+    callback toggle-pin();
+    callback minimize-window();
+    callback close-window();
+    callback next-theme();
+    callback pointer-entered();
+    callback pointer-exited();
+    callback pointer-released();
+    callback toggle-auto-hide();
+
+    // —— 分类 / 标签回调 ——
+    callback select-category(int);
+    callback move-category(int /* from */, int /* delta */);
+    callback open-tab-drawer(int);
+    callback save-tab-name(int, string);
+    callback select-tab-theme(int, int);
+    callback reset-default-theme(int);
+    callback create-category(string);
+    callback request-delete-category();
+    callback confirm-delete-category();
+    callback toggle-timeline-tab();
+    callback toggle-secret-tab();
+
+    // —— 待办回调 ——
+    callback add-todo(string);
+    callback toggle-todo(string);
+    callback delete-todo(string);
+    callback update-todo-text(string, string);
+    callback toggle-todo-pin(string);
+    callback reorder-todo(string, string);
+    callback add-subtask(string);
+    callback toggle-subtask(string, string);
+    callback delete-subtask(string, string);
+    callback update-subtask-text(string, string, string);
+    callback toggle-subtasks-collapsed(string);
+    callback toggle-completed-collapsed();
+    callback clear-completed();
+
+    // —— 时间选择器回调 ——
+    callback open-time-picker(string, string);
+    callback change-picker-month(int);
+    callback set-todo-due(string, string);
+
+    // —— 时间轴回调 ——
+    callback set-timeline-period(string);
+    callback set-timeline-scope(string);
+    callback add-timeline-item(string, string);
+    callback move-todo-to-category(string, string, string);
+
+    // —— 备忘回调 ——
+    callback update-memo(string /* cat_id */, string /* text */);
+    callback flush-memo(string /* cat_id */, string /* text */);
+    callback apply-memo-format(string /* kind */, string /* text */, int /* cursor */, int /* anchor */) -> string;
+    callback apply-inline-format(string /* kind */, string /* text */, int /* cursor */, int /* anchor */) -> string;
+
+    // —— 私密回调 ——
+    callback pin-input-changed(string);
+    callback submit-unlock(string);
+    callback setup-secret-pin(string, string);
+    callback lock-secret();
+    callback update-secret-text(string /* cat_id */, string /* text */);
+    callback flush-secret-text(string /* cat_id */, string /* text */);
+
+    // —— 撤销 / 备份 / 重置 / 弹窗 ——
+    callback undo();
+    callback dismiss-toast(int);
+    callback trigger-toast-undo(int);
+    callback request-export();
+    callback confirm-export(bool);
+    callback trigger-import();
+    callback confirm-reset-seed();
+    callback close-all-overlays();
+    callback show-toast-msg(string);
+    callback request-sync();
+}

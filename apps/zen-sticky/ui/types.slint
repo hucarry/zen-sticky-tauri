@@ -1,0 +1,96 @@
+export struct SubtaskVm {
+    id: string,
+    text: string,
+    display-text: string,
+    is-bold: bool,
+    is-italic: bool,
+    is-strike: bool,
+    is-underline: bool,
+    is-wavy: bool,
+    completed: bool,
+}
+
+export struct TodoVm {
+    id: string,
+    text: string,
+    display-text: string,
+    is-bold: bool,
+    is-italic: bool,
+    is-strike: bool,
+    is-underline: bool,
+    is-wavy: bool,
+    completed: bool,
+    is-pinned: bool,
+    due-iso: string,
+    due-label: string,
+    is-overdue: bool,
+    subtasks: [SubtaskVm],
+    subtasks-collapsed: bool,
+    subtasks-done: int,
+    subtasks-total: int,
+}
+
+export struct CategoryVm {
+    id: string,
+    kind: string, // "todo" | "timeline" | "normal" | "secret"
+    name: string,
+    short-name: string,
+    theme-index: int,
+    tab-color: color,
+    is-hidden: bool,
+    pending-count: int,
+}
+
+export struct TimelineRowVm {
+    id: string,
+    cat-id: string,
+    cat-name: string,
+    text: string,
+    display-text: string,
+    due-iso: string,
+    due-label: string,
+    completed: bool,
+    is-overdue: bool,
+}
+
+export struct TimelineGroupVm {
+    id: string,
+    title: string,
+    rows: [TimelineRowVm],
+}
+
+export struct PaletteVm {
+    id: string,
+    name: string,
+    tab-color: color,
+    bg: color,
+    border: color,
+    text: color,
+    is-dark: bool,
+}
+
+export struct PresetVm {
+    label: string,
+    due-iso: string,
+    color: color,
+}
+
+export struct DayCellVm {
+    date: string,
+    day: int,
+    in-month: bool,
+    is-today: bool,
+    is-weekend: bool,
+}
+
+export struct ToastVm {
+    id: int,
+    message: string,
+    has-undo: bool,
+}
+
+export struct MemoBlockVm {
+    kind: string, // "h1" | "h2" | "h3" | "quote" | "hr" | "ul" | "ol" | "text"
+    text: string,
+    prefix: string,
+}

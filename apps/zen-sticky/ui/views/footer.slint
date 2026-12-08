@@ -1,0 +1,87 @@
+import { Theme } from "../theme.slint";
+import { Bridge } from "../bridge.slint";
+
+component FmtBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> bold: false;
+    in property <bool> italic: false;
+    callback clicked();
+
+    width: 18px;
+    height: 16px;
+    border-radius: 3px;
+    background: ta.has-hover ? Theme.bg-hover : transparent;
+
+    Text {
+        text: label;
+        font-size: 10px;
+        font-weight: bold ? 800 : 500;
+        font-italic: italic;
+        color: ta.has-hover ? Theme.text-main : Theme.text-muted;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component FooterBar inherits Rectangle {
+    callback trigger-inline-format(string);
+
+    height: 26px;
+    background: transparent;
+
+    Rectangle {
+        y: 0;
+        width: parent.width;
+        height: 1px;
+        background: Theme.border-subtle;
+    }
+
+    TouchArea {
+        pointer-event(ev) => {
+            if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) {
+                Bridge.start-drag();
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 6px;
+        alignment: space-between;
+
+        Text {
+            text: Bridge.footer-stats;
+            color: Theme.text-light;
+            font-size: 9.5px;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+
+        if Bridge.active-cat-kind == "todo": HorizontalLayout {
+            y: (parent.height - 16px) / 2;
+            height: 16px;
+            spacing: 2px;
+
+            FmtBtn { label: "B"; bold: true; clicked => { root.trigger-inline-format("bold"); } }
+            FmtBtn { label: "I"; italic: true; clicked => { root.trigger-inline-format("italic"); } }
+            FmtBtn { label: "U"; clicked => { root.trigger-inline-format("underline"); } }
+            FmtBtn { label: "~"; clicked => { root.trigger-inline-format("wavy"); } }
+            FmtBtn { label: "S"; clicked => { root.trigger-inline-format("strike"); } }
+        }
+
+        Text {
+            text: "Zen Sticky";
+            color: Theme.text-light;
+            font-size: 9.5px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
