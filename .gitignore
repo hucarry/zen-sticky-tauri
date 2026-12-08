@@ -1,17 +1,6 @@
 # Logs
 logs
 *.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
-
-# Node / Dependencies
-node_modules/
-dist/
-dist-ssr/
-*.local
 
 # Environment variables
 .env
@@ -24,10 +13,6 @@ dist-ssr/
 !.vscode/settings.json
 !.vscode/launch.json
 .idea/
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
 *.sw?
 *.sublime-workspace
 
@@ -36,17 +21,16 @@ dist-ssr/
 Thumbs.db
 Desktop.ini
 
-# Rust / Tauri Build Artifacts
+# Rust Build Artifacts & Debug Symbols
 target/
-src-tauri/target/
-src-tauri/gen/schemas/
 **/*.rs.bk
+*.pdb
 
 # Release packages & binaries
 dist_release/
 *.exe
 
-# Prototypes & design scratchpad
+# Local scratch & test data
+spikes/
+zen_data.json*
 原型设计/
-
-

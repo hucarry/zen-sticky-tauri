@@ -1,4 +1,2 @@
 # GitHub Linguist 语言统计规则
 docs/** linguist-documentation
-eslint.config.js linguist-vendored
-
