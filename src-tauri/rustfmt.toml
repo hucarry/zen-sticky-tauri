@@ -1,3 +1,0 @@
-# 沿用 rustfmt 默认风格。显式写出 edition，这样在 cargo 之外直接调 rustfmt
-# 也能得到与 cargo fmt 一致的结果。
-edition = "2021"

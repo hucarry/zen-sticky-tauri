@@ -1,6 +1,0 @@
-dist/
-node_modules/
-src-tauri/target/
-package-lock.json
-# 设计参照，保持原样
-原型设计/
