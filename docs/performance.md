@@ -4,9 +4,9 @@
 
 | 指标 | 原生版实测 (Slint + femtovg) | 说明 |
 |---|---|---|
-| 运行时依赖 | **无**（零 WebView2 / 零 VC++ 运行库） | 静态链接 CRT，Windows Sandbox 双击可直接启动 |
-| 单文件体积 | **12.79 MB** | `dist_release/zen_sticky_0.1.0_native_portable_x64.exe` |
+| 运行时依赖 | **无**（零外部运行时 / 零 VC++ 运行库） | 静态链接 CRT，精简环境双击可直接启动 |
+| 单文件体积 | **12.79 MB** | `zen-sticky.exe` |
 | 启动状态 | 正常起窗、托盘常驻、无报错 | — |
 | 内存占用（含 GPU OpenGL 驱动映射） | Working Set 145.7 MB | `femtovg` 渲染器会加载显卡 OpenGL ICD 驱动 |
-| IPC 序列化开销 | **0 ms** | UI 层直接读取 `zen-core` `Store` 内存状态并按 id 增量更新 `VecModel` |
+| 状态同步开销 | **0 IPC 延迟** | UI 层直接读取 `zen-core` `Store` 内存状态并按 id 增量更新 `VecModel` |
 | KDF / 磁盘落盘阻塞 | **0 ms**（主线程） | Argon2id 跑在独立 worker 线程，磁盘写入由 `zen-persist-worker` 150ms 合并后原子 `fsync` |
